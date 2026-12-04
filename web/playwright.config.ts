@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const PORT = 3000;
+const PORT = 3100;
 const baseURL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
@@ -33,9 +33,14 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}`,
+    // CI builds the app in its own step, so serve that exact build instead of rebuilding.
+    // Locally, build first so `pnpm test:e2e` works from a fresh clone.
+    command: process.env.CI
+      ? `pnpm start --hostname 127.0.0.1 --port ${PORT}`
+      : `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}`,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    // Never let a leftover dev or stale server on the e2e port answer these tests.
+    reuseExistingServer: false,
     timeout: 180_000,
   },
 });

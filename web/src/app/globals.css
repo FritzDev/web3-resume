@@ -1,3 +1,4 @@
+/* Lives outside web/: a build that copies only web/ must include design-kit/ too. */
 @import "../../../design-kit/design/tokens.css";
 
 *,

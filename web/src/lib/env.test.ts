@@ -67,6 +67,22 @@ describe("parseEnv", () => {
     expect(error.message).not.toContain(INVALID_VALUE);
   });
 
+  it("rejects a non-http RPC URL", () => {
+    expectRejection({ RPC_URL_88882: "ftp://rpc.example.test" }, "RPC_URL_88882");
+  });
+
+  it("rejects an RPC URL key with a leading zero or a zero chain id", () => {
+    expectRejection({ RPC_URL_088882: "https://rpc.example.test" }, "RPC_URL_088882");
+    expectRejection({ RPC_URL_0: "https://rpc.example.test" }, "RPC_URL_0");
+  });
+
+  it("accepts an ipfs token URI but only an http(s) Redis URL", () => {
+    expect(parseEnv({ POV_TOKEN_URI: "ipfs://bafybeigdyrzt" }).POV_TOKEN_URI).toBe(
+      "ipfs://bafybeigdyrzt",
+    );
+    expectRejection({ UPSTASH_REDIS_REST_URL: "file:///etc/passwd" }, "UPSTASH_REDIS_REST_URL");
+  });
+
   it("rejects a malformed chain id list", () => {
     const error = expectRejection(
       { NEXT_PUBLIC_POV_CHAIN_IDS: INVALID_VALUE },

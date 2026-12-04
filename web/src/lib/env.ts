@@ -15,7 +15,9 @@ import { z } from "zod";
 const ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
 const PRIVATE_KEY_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 const CHAIN_ID_LIST_PATTERN = /^[0-9]+(,[0-9]+)*$/;
-const RPC_URL_KEY_PATTERN = /^RPC_URL_([0-9]+)$/;
+const RPC_URL_KEY_PREFIX = "RPC_URL_";
+/** Chain ids are positive, have no leading zeros, and survive a Number(). */
+const CHAIN_ID_PATTERN = /^[1-9][0-9]*$/;
 
 /** Treat an empty or whitespace-only value as "not set". */
 function unsetIfEmpty(value: unknown): unknown {
@@ -26,6 +28,7 @@ function unsetIfEmpty(value: unknown): unknown {
 
 const optionalText = z.preprocess(unsetIfEmpty, z.string().min(1).optional());
 const optionalUrl = z.preprocess(unsetIfEmpty, z.url().optional());
+const optionalHttpUrl = z.preprocess(unsetIfEmpty, z.url({ protocol: /^https?$/ }).optional());
 const optionalEmail = z.preprocess(unsetIfEmpty, z.email().optional());
 const optionalAddress = z.preprocess(
   unsetIfEmpty,
@@ -57,7 +60,7 @@ export const envSchema = z.object({
   POV_TOKEN_URI: optionalUrl,
   ETHERSCAN_API_KEY: optionalText,
   RELAYER_PRIVATE_KEY: optionalPrivateKey,
-  UPSTASH_REDIS_REST_URL: optionalUrl,
+  UPSTASH_REDIS_REST_URL: optionalHttpUrl,
   UPSTASH_REDIS_REST_TOKEN: optionalText,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalText,
   TURNSTILE_SECRET_KEY: optionalText,
@@ -110,17 +113,26 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
 
   const rpcUrls: Record<number, string> = {};
   for (const [name, value] of Object.entries(source)) {
-    const match = RPC_URL_KEY_PATTERN.exec(name);
-    if (match === null) continue;
+    if (!name.startsWith(RPC_URL_KEY_PREFIX)) continue;
 
-    const result = optionalUrl.safeParse(value);
+    const chainIdText = name.slice(RPC_URL_KEY_PREFIX.length);
+    const chainId = Number(chainIdText);
+    if (!CHAIN_ID_PATTERN.test(chainIdText) || !Number.isSafeInteger(chainId)) {
+      issues.push({
+        variable: name,
+        reason: `must be ${RPC_URL_KEY_PREFIX}<positive chain id> with no leading zeros`,
+      });
+      continue;
+    }
+
+    const result = optionalHttpUrl.safeParse(value);
     if (!result.success) {
       const [issue] = result.error.issues;
       issues.push({ variable: name, reason: issue?.message ?? "is invalid" });
       continue;
     }
     if (result.data !== undefined) {
-      rpcUrls[Number(match[1])] = result.data;
+      rpcUrls[chainId] = result.data;
     }
   }
 
