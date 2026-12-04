@@ -138,3 +138,47 @@ test("primary action keeps a 44 px touch target", async ({ page }) => {
 
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 });
+
+for (const mode of ["default", "terminal"] as const) {
+  test(`the primary action stays inside the card content box (${mode})`, async ({ page }) => {
+    await page.goto("/");
+    await setMode(page, mode);
+
+    const box = await page
+      .getByRole("link", { name: "Follow the project on GitHub" })
+      .boundingBox();
+    const content = await page.evaluate(() => {
+      const card = document.querySelector(".placeholder-card") as HTMLElement;
+      const style = getComputedStyle(card);
+      const rect = card.getBoundingClientRect();
+      const left = rect.left + card.clientLeft + Number.parseFloat(style.paddingLeft);
+      const right =
+        rect.left + card.clientLeft + card.clientWidth - Number.parseFloat(style.paddingRight);
+
+      return { left, right };
+    });
+
+    expect(box).not.toBeNull();
+    // Terminal mono is wider: a nowrap label used to spill into the card padding at 360 px.
+    expect(box?.x ?? 0).toBeGreaterThanOrEqual(content.left - 0.5);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(content.right + 0.5);
+  });
+}
+
+test("the placeholder title follows the type tokens in both personalities", async ({ page }) => {
+  await page.goto("/");
+
+  const titleSize = () =>
+    page.evaluate(() =>
+      Number.parseFloat(
+        getComputedStyle(document.querySelector(".placeholder-title") as HTMLElement).fontSize,
+      ),
+    );
+
+  const editorial = await titleSize();
+  await setMode(page, "terminal");
+  const terminal = await titleSize();
+
+  // --fs-h2 is smaller in the terminal token block; a hard-coded clamp would ignore it.
+  expect(terminal).toBeLessThan(editorial);
+});

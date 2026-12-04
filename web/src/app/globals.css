@@ -197,19 +197,22 @@ svg {
 .btn {
   display: inline-flex;
   min-height: 48px;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: 0 22px;
+  /* Vertical padding so a label that wraps on a narrow phone keeps its breathing room. */
+  padding: var(--space-3) 22px;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
   font-family: var(--font-body);
   font-size: var(--fs-sm);
   font-weight: var(--fw-bold);
-  line-height: 1;
+  line-height: 1.2;
   text-align: center;
   text-decoration: none;
-  white-space: nowrap;
+  /* Long labels (mono at 360 px, future French copy) wrap inside the card instead of spilling. */
+  white-space: normal;
   transition:
     background-color var(--dur-fast),
     border-color var(--dur-fast),
@@ -246,7 +249,7 @@ svg {
 
 .btn-sm {
   min-height: var(--tap);
-  padding: 0 18px;
+  padding: var(--space-2) 18px;
 }
 
 .btn-block {
@@ -309,7 +312,7 @@ svg {
 .placeholder-title {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);
-  font-size: clamp(2rem, 1.2rem + 3vw, 3.25rem);
+  font-size: var(--fs-h2);
   font-weight: var(--fw-medium);
   letter-spacing: var(--tracking-display);
   line-height: var(--lh-tight);

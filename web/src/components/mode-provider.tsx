@@ -7,9 +7,10 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
-import { type Mode, nextMode } from "@/lib/mode";
+import { isMode, type Mode, nextMode } from "@/lib/mode";
 
 type ModeContextValue = {
   mode: Mode;
@@ -31,9 +32,26 @@ type ModeProviderProps = {
  */
 export function ModeProvider({ children, initialMode = "default" }: ModeProviderProps) {
   const [mode, setModeState] = useState<Mode>(initialMode);
+  const hydrated = useRef(false);
 
   useEffect(() => {
-    document.documentElement.dataset.mode = mode;
+    const root = document.documentElement;
+
+    if (!hydrated.current) {
+      hydrated.current = true;
+      const current = root.dataset.mode;
+
+      // A personality already on <html> (cookie, pre-hydration script, reload while connected)
+      // wins over the server default: adopt it instead of overwriting it.
+      if (isMode(current)) {
+        if (current !== mode) {
+          setModeState(current);
+        }
+        return;
+      }
+    }
+
+    root.dataset.mode = mode;
   }, [mode]);
 
   const setMode = useCallback((next: Mode) => {

@@ -35,6 +35,32 @@ function declaredValue(css: string, name: string): string {
   return match[1].trim();
 }
 
+/** The body of a rule, matched on its full selector so a different rule cannot leak in. */
+function ruleBody(css: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+
+  if (match?.[1] === undefined) {
+    throw new Error(`missing rule ${selector}`);
+  }
+
+  return match[1];
+}
+
+function contrastPairs(mode: string, css: string): Array<[string, number]> {
+  const background = declaredValue(css, "--color-bg");
+  const pairs: Array<[string, number]> = [];
+
+  for (const token of ["--color-text", "--color-muted", "--color-accent"]) {
+    pairs.push([
+      `${mode} ${token} on ${background}`,
+      contrast(declaredValue(css, token), background),
+    ]);
+  }
+
+  return pairs;
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   const value = hex.replace("#", "");
   const full =
@@ -74,13 +100,14 @@ function contrast(foreground: string, background: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-const terminalCss = GLOBALS_CSS.slice(GLOBALS_CSS.indexOf('[data-mode="terminal"]'));
+const DEFAULT_TOKENS = ruleBody(GLOBALS_CSS, ':root,\n[data-mode="default"]');
+const TERMINAL_TOKENS = ruleBody(GLOBALS_CSS, '[data-mode="terminal"]');
 
 describe("design tokens", () => {
   it("ports the palette instead of importing it from the design kit", () => {
     expect(GLOBALS_CSS).not.toMatch(/@import[^;]*design-kit/);
-    expect(declaredValue(GLOBALS_CSS, "--color-bg")).toBe("#f6f4ee");
-    expect(declaredValue(terminalCss, "--color-bg")).toBe("#0a0f0c");
+    expect(declaredValue(DEFAULT_TOKENS, "--color-bg")).toBe("#f6f4ee");
+    expect(declaredValue(TERMINAL_TOKENS, "--color-bg")).toBe("#0a0f0c");
   });
 
   it("includes the PLAN §3 palette for both personalities", () => {
@@ -102,37 +129,36 @@ describe("design tokens", () => {
     };
 
     for (const [token, value] of Object.entries(expected.default)) {
-      expect(declaredValue(GLOBALS_CSS, token)).toBe(value);
+      expect(declaredValue(DEFAULT_TOKENS, token)).toBe(value);
     }
 
     for (const [token, value] of Object.entries(expected.terminal)) {
-      expect(declaredValue(terminalCss, token)).toBe(value);
+      expect(declaredValue(TERMINAL_TOKENS, token)).toBe(value);
     }
   });
 
   it("keeps the themeable text above a 4.5:1 contrast ratio", () => {
-    const pairs: Array<[string, string, string]> = [
-      ["default text", "#1d241f", "#f6f4ee"],
-      ["default muted", "#5f665f", "#f6f4ee"],
-      ["default accent", "#1f6b4a", "#f6f4ee"],
-      ["terminal text", "#e3f2e8", "#0a0f0c"],
-      ["terminal muted", "#84998b", "#0a0f0c"],
-      ["terminal accent", "#4ade80", "#0a0f0c"],
+    // Built from the tokens themselves, so editing a colour in globals.css re-runs the check.
+    const pairs = [
+      ...contrastPairs("default", DEFAULT_TOKENS),
+      ...contrastPairs("terminal", TERMINAL_TOKENS),
     ];
 
-    for (const [name, foreground, background] of pairs) {
-      expect(contrast(foreground, background), name).toBeGreaterThanOrEqual(4.5);
+    expect(pairs).toHaveLength(6);
+
+    for (const [name, ratio] of pairs) {
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it("switches fonts and corners with the personality", () => {
-    expect(declaredValue(GLOBALS_CSS, "--font-display")).toContain("var(--font-newsreader)");
-    expect(declaredValue(GLOBALS_CSS, "--font-body")).toContain("var(--font-inter)");
-    expect(declaredValue(GLOBALS_CSS, "--font-mono")).toContain("var(--font-jetbrains-mono)");
-    expect(declaredValue(terminalCss, "--font-display")).toBe("var(--font-mono)");
-    expect(declaredValue(terminalCss, "--font-body")).toBe("var(--font-mono)");
-    expect(declaredValue(terminalCss, "--radius-lg")).toBe("4px");
-    expect(declaredValue(terminalCss, "--radius-pill")).toBe("3px");
+    expect(declaredValue(DEFAULT_TOKENS, "--font-display")).toContain("var(--font-newsreader)");
+    expect(declaredValue(DEFAULT_TOKENS, "--font-body")).toContain("var(--font-inter)");
+    expect(declaredValue(DEFAULT_TOKENS, "--font-mono")).toContain("var(--font-jetbrains-mono)");
+    expect(declaredValue(TERMINAL_TOKENS, "--font-display")).toBe("var(--font-mono)");
+    expect(declaredValue(TERMINAL_TOKENS, "--font-body")).toBe("var(--font-mono)");
+    expect(declaredValue(TERMINAL_TOKENS, "--radius-lg")).toBe("4px");
+    expect(declaredValue(TERMINAL_TOKENS, "--radius-pill")).toBe("3px");
   });
 
   it("disables animation and transitions when reduced motion is requested", () => {
@@ -154,10 +180,15 @@ describe("fonts", () => {
   });
 });
 
+/** Comments may mention an issue number or a colour without being a colour declaration. */
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
 describe("component colours", () => {
   it("contains no hex colour in a component or library file", () => {
     const offenders = sourceFiles(SRC).flatMap((path) => {
-      const source = readFileSync(path, "utf8");
+      const source = stripComments(readFileSync(path, "utf8"));
       const matches = source.match(HEX_COLOUR) ?? [];
       return matches.map((match) => `${path.slice(SRC.length)}: ${match}`);
     });
