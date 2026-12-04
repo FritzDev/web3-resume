@@ -22,8 +22,9 @@ Added by the scaffold issue (`web/`) and the Foundry issue (`contracts/`). Keep 
 
 ## Stack
 - Next.js (App Router), TypeScript, `next-intl` with `/en` and `/fr`.
-- Wallet: Reown AppKit 2.x + wagmi 3 + viem. Chains: Chiliz Chain (88888) and Base (8453); testnets Spicy (88882) and Base Sepolia (84532).
-- Contract: Solidity, Foundry, OpenZeppelin. Soulbound ERC-721 (ERC-5192), one per wallet per chain, minted by a relayer.
+- Wallet: Reown AppKit 2.x + wagmi 3 + viem.
+- Chains: any EVM chain, through one registry. First Spicy (88882) and Base Sepolia (84532); Chiliz Chain (88888) and Base (8453) later. Contract addresses live in `contracts/deployments/<chainId>.json`; the site's chains are listed in `NEXT_PUBLIC_POV_CHAIN_IDS`.
+- Contract: Solidity, Foundry (build, test and deploy), OpenZeppelin. Soulbound ERC-721 (ERC-5192), one per wallet per chain, minted by a relayer.
 - Hosting: Vercel. Nonces and rate limits: Upstash Redis. Bot check: Cloudflare Turnstile. Email: Resend.
 - Fonts via `next/font`: Inter, Newsreader, JetBrains Mono (latin + latin-ext).
 
@@ -34,6 +35,8 @@ Added by the scaffold issue (`web/`) and the Foundry issue (`contracts/`). Keep 
 - Accessibility: real buttons/links/labels, 44 px targets, 4.5:1 contrast, `lang` follows the language.
 - Keep the footer line "Portions © 2025 Reown, Inc. All Rights Reserved".
 - Every abuse check is enforced on the server and in the contract; assume the code is read by attackers.
+- No chain id, RPC URL or contract address hard-coded outside the chain registry and `contracts/deployments/`. Adding an EVM chain must never need a code change.
+- Contract changes ship with their tests: unit, fuzz and invariant tests, 100% line and branch coverage of `contracts/src/`.
 
 ## Public code
 - **Never** commit secrets: relayer key, GitHub token, Resend key, Upstash credentials, Turnstile secret. Only `.env.example` (names, empty values) is committed.

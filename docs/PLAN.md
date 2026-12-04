@@ -55,12 +55,11 @@ Blog, case study pages, admin back office, other NFT features.
 | Front end | Next.js (App Router), TypeScript |
 | Languages | `next-intl`, routes `/en` and `/fr` |
 | Wallets | Reown AppKit 2.x with its wagmi adapter, wagmi 3, viem |
-| Chains | Chiliz Chain (88888) and Base (8453) |
-| Testnets | Spicy (88882) and Base Sepolia (84532) |
+| Chains | Any EVM chain, through one chain registry. First: Spicy (88882) and Base Sepolia (84532). Later: Chiliz Chain (88888) and Base (8453) |
 | Contracts | Solidity, Foundry, OpenZeppelin |
 | Rate limit storage | External store such as Redis |
 | Contact form | Server route and an email provider |
-| Hosting | To be decided; must run server code |
+| Hosting | Vercel; rate limits and nonces in Upstash Redis |
 
 **Why AppKit:** RainbowKit 2.2.11 requires wagmi 2. `@reown/appkit-adapter-wagmi` 2.0.0, published 16 November 2026, accepts wagmi 3. Reown's docs still described wagmi 3 support as beta when checked, so test it early (step 3).
 
@@ -73,12 +72,18 @@ Blog, case study pages, admin back office, other NFT features.
 
 - ERC-721, non-transferable, following ERC-5192 (`locked` returns `true`).
 - Transfers and approvals have no effect on ownership: any transfer reverts.
-- One token per wallet **per chain**. A visitor can claim once on Chiliz and once on Base.
+- One token per wallet **per chain**. A visitor can claim once on each chain the site supports.
 - No supply limit.
 - Same image and metadata for everyone, pinned on IPFS.
 - Only an address with the minter role can mint. A separate admin address manages roles.
-- Same source deployed on both chains; set the Solidity `evm_version` to what each chain supports.
-- Foundry tests: single claim, blocked transfer, unauthorised mint, interface support.
+- **Any EVM chain.** The contract has no chain-specific code. It is compiled once, with one `evm_version` that every target chain supports, so the same bytecode runs everywhere.
+- **Deployed with Foundry** (`forge script`, keystore account, `--verify`). Each chain has its own address, recorded in `contracts/deployments/<chainId>.json`, the single source of truth for the site. Adding a chain is configuration only: an RPC and a verifier entry in `foundry.toml`, a deployment, its JSON file, and the chain id in the site's environment. `contracts/README.md` holds the checklist.
+- **Testing comes first:**
+  - unit tests of every function, revert, event and custom error, with 100% line and branch coverage of `src/`;
+  - fuzz tests of every external function and handler-based invariant tests (at most one token per holder, owners never change after mint, `locked` always true, only the minter mints);
+  - fork tests that deploy and mint on each target chain's state;
+  - tests of the deployment scripts themselves;
+  - Slither, a coverage gate and gas snapshots in CI, and a mutation-testing run before the first deployment.
 
 ## 6. Gasless claim
 
@@ -137,7 +142,7 @@ Account: [FritzDev](https://github.com/FritzDev). On 4 December 2026 the profile
 | 1 | Design prototype in Claude Design | Both states approved, desktop and mobile |
 | 2 | Next.js site with content and EN/FR | Resume complete in both languages |
 | 3 | AppKit and state switch | Connect and disconnect work on mobile and desktop |
-| 4 | Contract and tests, testnet deployment | Tests pass, deployed on Spicy and Base Sepolia |
+| 4 | Contract, full test suite, Foundry deployment scripts, testnet deployment | Tests and analysis pass in CI, deployed and verified on Spicy and Base Sepolia |
 | 5 | Claim API and relayer | Full claim works on both testnets |
 | 6 | GitHub section and contact form | Real data shown, message received |
 | 7 | Mainnet and launch | Contracts verified, relayer funded, domain live |
@@ -147,6 +152,7 @@ Account: [FritzDev](https://github.com/FritzDev). On 4 December 2026 the profile
 ### Decided (4 December 2026)
 - [x] One repository, `FritzDev/web3-resume`, with `web/` and `contracts/`. Public from the first commit.
 - [x] Hosting: Vercel. Rate limits and nonces: Upstash Redis. Domain still to choose.
+- [x] Chains: any EVM chain through a registry. Spicy and Base Sepolia first; Chiliz Chain and Base mainnet later, added the same way. Per-chain contract addresses, no CREATE2.
 - [x] No "preview terminal mode" button: terminal mode only after a real wallet connection.
 - [x] Work is split into GitHub issues by milestone (steps 2 to 7) and run with fritz-factory. Manual tasks carry the `agent:skip` label.
 
