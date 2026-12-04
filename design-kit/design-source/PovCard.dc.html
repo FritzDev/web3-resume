@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proof of Visit — claim card</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/71b32ff6dcd12d004db4d8060737db79">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="tok claim" data-mode="{{mode}}" lang="{{lang}}" aria-live="polite" style="width: 100%">
+  <div class="claim-h">
+    <img src="/_blob/d2d9c1cb342dacfc945a98d9d9cf9589" alt="{{t.artAlt}}">
+    <div>
+      <b>Proof of Visit</b>
+      <span>{{t.sub}}</span>
+    </div>
+  </div>
+
+  <sc-if value="{{showChains}}" hint-placeholder-val="{{ true }}">
+    <div>
+      <p class="fieldlabel">{{t.chooseChain}}</p>
+      <div class="seg" role="group" aria-label="{{t.chooseChain}}">
+        <sc-for list="{{chains}}" as="c" hint-placeholder-count="2">
+          <button type="button" aria-pressed="{{c.on}}" onClick="{{c.pick}}">
+            <span class="chain-ico" style="background: {{c.color}}" aria-hidden="true">{{c.mono}}</span>{{c.label}}
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- not connected -->
+  <sc-if value="{{s.disconnected}}" hint-placeholder-val="{{ false }}">
+    <div class="notice n-info">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+      <div><b>{{t.discT}}</b>{{t.discB}}</div>
+    </div>
+    <button type="button" class="btn btn-primary" onClick="{{connect}}">{{t.connect}}</button>
+  </sc-if>
+
+  <!-- wrong network -->
+  <sc-if value="{{s.wrong}}" hint-placeholder-val="{{ false }}">
+    <div class="notice n-warn" role="alert">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+      <div><b>{{t.wrongT}}</b>{{t.wrongB}}</div>
+    </div>
+    <button type="button" class="btn btn-primary" onClick="{{switchNet}}">{{t.switchTo}}</button>
+  </sc-if>
+
+  <!-- ready -->
+  <sc-if value="{{s.ready}}" hint-placeholder-val="{{ false }}">
+    <span class="free">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+      {{t.freeBadge}}
+    </span>
+    <p class="hint">{{t.readyHint}}</p>
+    <button type="button" class="btn btn-primary" onClick="{{claim}}">{{t.claimFree}}</button>
+  </sc-if>
+
+  <!-- waiting for signature -->
+  <sc-if value="{{s.signing}}" hint-placeholder-val="{{ false }}">
+    <ol class="steps">
+      <li><span class="st-i"><span class="spin" aria-hidden="true"></span></span><b>{{t.stSign}}</b></li>
+      <li class="st-todo"><span class="st-i"><span class="ring-o" aria-hidden="true"></span></span>{{t.stMint}}</li>
+      <li class="st-todo"><span class="st-i"><span class="ring-o" aria-hidden="true"></span></span>{{t.stDone}}</li>
+    </ol>
+    <pre class="sig">{{t.sigMsg}}</pre>
+    <p class="hint">{{t.signHint}}</p>
+    <button type="button" class="btn btn-ghost" onClick="{{cancel}}">{{t.cancel}}</button>
+  </sc-if>
+
+  <!-- signature rejected -->
+  <sc-if value="{{s.rejected}}" hint-placeholder-val="{{ false }}">
+    <div class="notice n-warn" role="alert">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9 9l6 6M15 9l-6 6"></path></svg>
+      <div><b>{{t.rejT}}</b>{{t.rejB}}</div>
+    </div>
+    <button type="button" class="btn btn-primary" onClick="{{claim}}">{{t.tryAgain}}</button>
+  </sc-if>
+
+  <!-- minting -->
+  <sc-if value="{{s.minting}}" hint-placeholder-val="{{ false }}">
+    <ol class="steps">
+      <li class="st-done"><span class="st-i"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>{{t.stSigned}}</li>
+      <li><span class="st-i"><span class="spin" aria-hidden="true"></span></span><b>{{t.stMinting}}</b></li>
+      <li class="st-todo"><span class="st-i"><span class="ring-o" aria-hidden="true"></span></span>{{t.stDone}}</li>
+    </ol>
+    <p class="tx">tx <a href="{{explorerUrl}}" target="_blank" rel="noopener noreferrer">0x4be1…09af</a> <span class="sample">{{t.sample}}</span></p>
+    <p class="hint">{{t.mintHint}}</p>
+  </sc-if>
+
+  <!-- claimed -->
+  <sc-if value="{{s.claimed}}" hint-placeholder-val="{{ false }}">
+    <div class="won">
+      <img src="/_blob/d2d9c1cb342dacfc945a98d9d9cf9589" alt="{{t.artAlt}}">
+      <p class="tok-n">{{t.tokenLabel}} #0128</p>
+      <span class="sample">{{t.sampleNum}}</span>
+      <p>{{t.claimedB}}</p>
+    </div>
+    <a class="btn btn-ghost" href="{{explorerUrl}}" target="_blank" rel="noopener noreferrer">{{t.viewOn}} {{explorer}} ↗<span class="sr-only"> {{t.newTab}}</span></a>
+  </sc-if>
+
+  <!-- already claimed -->
+  <sc-if value="{{s.already}}" hint-placeholder-val="{{ false }}">
+    <div class="notice n-ok">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg>
+      <div><b>{{t.alrT}}</b>{{t.alrB}} <a href="{{explorerUrl}}" target="_blank" rel="noopener noreferrer">{{t.viewOn}} {{explorer}} ↗</a></div>
+    </div>
+    <button type="button" class="btn btn-ghost" onClick="{{pickOther}}">{{t.claimOther}}</button>
+  </sc-if>
+
+  <!-- too many requests -->
+  <sc-if value="{{s.rate}}" hint-placeholder-val="{{ false }}">
+    <div class="notice n-warn" role="alert">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+      <div><b>{{t.rateT}}</b>{{t.rateB}}</div>
+    </div>
+    <button type="button" class="btn btn-primary" disabled="{{ true }}">{{t.rateBtn}}</button>
+  </sc-if>
+
+  <!-- daily limit -->
+  <sc-if value="{{s.daily}}" hint-placeholder-val="{{ false }}">
+    <div class="notice n-warn" role="alert">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>
+      <div><b>{{t.dayT}}</b>{{t.dayB}}</div>
+    </div>
+    <button type="button" class="btn btn-primary" disabled="{{ true }}">{{t.claimFree}}</button>
+  </sc-if>
+
+  <!-- generic error -->
+  <sc-if value="{{s.error}}" hint-placeholder-val="{{ false }}">
+    <div class="notice n-err" role="alert">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+      <div><b>{{t.errT}}</b>{{t.errB}}</div>
+    </div>
+    <button type="button" class="btn btn-primary" onClick="{{retry}}">{{t.retry}}</button>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["disconnected","wrong","ready","signing","rejected","minting","claimed","already","rate","daily","error"],"default":"ready"},"chain":{"editor":"enum","options":["base","chiliz"],"default":"base"},"lang":{"editor":"enum","options":["en","fr"],"default":"en"},"mode":{"editor":"enum","options":["default","terminal"],"default":"terminal"},"onAction":{"editor":null},"$preview":{"width":400,"height":560}}'>
+class Component extends DCLogic {
+  act(type, arg) { if (typeof this.props.onAction === 'function') this.props.onAction(type, arg); }
+  renderVals() {
+    const state = this.props.state || 'ready';
+    const chain = this.props.chain || 'base';
+    const lang = this.props.lang || 'en';
+    const mode = this.props.mode || 'terminal';
+    const CH = {
+      base: { label: 'Base', mono: 'B', color: '#0052FF', explorer: 'Basescan', url: 'https://basescan.org' },
+      chiliz: { label: 'Chiliz Chain', mono: 'C', color: '#CD0124', explorer: 'Chiliscan', url: 'https://chiliscan.com' },
+    };
+    const c = CH[chain];
+    const other = chain === 'base' ? 'chiliz' : 'base';
+    const n = c.label;
+    const T = {
+      en: {
+        artAlt: 'Proof of Visit artwork: a pixel “FG” monogram on a dark terminal screen',
+        sub: 'Free · Non-transferable · One per wallet per chain',
+        chooseChain: 'Chain', connect: 'Connect wallet',
+        discT: 'Connect a wallet to claim', discB: ' Connecting only reads your address. You choose Chiliz Chain or Base after that.',
+        wrongT: 'Wrong network', wrongB: ' Your wallet is on Ethereum. Switch to ' + n + ' to claim.', switchTo: 'Switch to ' + n,
+        freeBadge: 'Free: I pay the gas', readyHint: 'You only sign a message. It is not a transaction and costs you nothing.',
+        claimFree: 'Claim for free',
+        stSign: 'Sign the message', stMint: 'Mint on ' + n, stDone: 'Done', stSigned: 'Message signed', stMinting: 'Minting on ' + n + '…',
+        sigMsg: 'fg-resume asks you to sign:\nClaim Proof of Visit on ' + n + '\nWallet: 0x7a3F…91cB\nNonce: 8f3a…c2 (sample)',
+        signHint: 'Check your wallet and sign the message. No gas, no transaction.', cancel: 'Cancel',
+        rejT: 'Signature cancelled', rejB: ' Nothing was sent and nothing was charged.', tryAgain: 'Try again',
+        sample: 'sample', mintHint: 'I’m paying the gas. This usually takes a few seconds.',
+        tokenLabel: 'Token', sampleNum: 'sample number', claimedB: 'Minted on ' + n + '. Thanks for visiting!',
+        viewOn: 'View on', newTab: '(opens in a new tab)',
+        alrT: 'Already claimed', alrB: ' This wallet already holds Proof of Visit #0042 (sample) on ' + n + '.',
+        claimOther: 'Claim on ' + CH[other].label + ' instead',
+        rateT: 'Too many requests', rateB: ' Please wait 30 seconds, then try again.', rateBtn: 'Try again in 30 s',
+        dayT: 'Daily limit reached', dayB: ' Today’s free claims are used up. Come back tomorrow.',
+        errT: 'Something went wrong', errB: ' The claim didn’t go through and nothing was charged.', retry: 'Retry',
+      },
+      fr: {
+        artAlt: 'Visuel Proof of Visit : un monogramme « FG » en pixels sur un écran de terminal sombre',
+        sub: 'Gratuit · Non transférable · Un par wallet et par chaîne',
+        chooseChain: 'Chaîne', connect: 'Connecter un wallet',
+        discT: 'Connectez un wallet pour réclamer', discB: ' La connexion lit uniquement votre adresse. Vous choisissez ensuite Chiliz Chain ou Base.',
+        wrongT: 'Mauvais réseau', wrongB: ' Votre wallet est sur Ethereum. Passez sur ' + n + ' pour réclamer.', switchTo: 'Passer sur ' + n,
+        freeBadge: 'Gratuit : je paie le gas', readyHint: 'Vous signez seulement un message. Ce n’est pas une transaction et cela ne vous coûte rien.',
+        claimFree: 'Réclamer gratuitement',
+        stSign: 'Signer le message', stMint: 'Mint sur ' + n, stDone: 'Terminé', stSigned: 'Message signé', stMinting: 'Mint en cours sur ' + n + '…',
+        sigMsg: 'fg-resume vous demande de signer :\nRéclamer Proof of Visit sur ' + n + '\nWallet : 0x7a3F…91cB\nNonce : 8f3a…c2 (exemple)',
+        signHint: 'Ouvrez votre wallet et signez le message. Pas de gas, pas de transaction.', cancel: 'Annuler',
+        rejT: 'Signature annulée', rejB: ' Rien n’a été envoyé ni facturé.', tryAgain: 'Réessayer',
+        sample: 'exemple', mintHint: 'Je paie le gas. Cela prend généralement quelques secondes.',
+        tokenLabel: 'Token', sampleNum: 'numéro d’exemple', claimedB: 'Minté sur ' + n + '. Merci de votre visite !',
+        viewOn: 'Voir sur', newTab: '(nouvel onglet)',
+        alrT: 'Déjà réclamé', alrB: ' Ce wallet détient déjà Proof of Visit #0042 (exemple) sur ' + n + '.',
+        claimOther: 'Réclamer plutôt sur ' + CH[other].label,
+        rateT: 'Trop de requêtes', rateB: ' Patientez 30 secondes, puis réessayez.', rateBtn: 'Réessayer dans 30 s',
+        dayT: 'Limite quotidienne atteinte', dayB: ' Les réclamations gratuites du jour sont épuisées. Revenez demain.',
+        errT: 'Une erreur est survenue', errB: ' La réclamation n’a pas abouti et rien n’a été facturé.', retry: 'Réessayer',
+      },
+    };
+    const s = {};
+    ['disconnected', 'wrong', 'ready', 'signing', 'rejected', 'minting', 'claimed', 'already', 'rate', 'daily', 'error'].forEach((k) => { s[k] = state === k; });
+    const showChains = ['wrong', 'ready', 'rejected', 'already', 'rate', 'daily', 'error'].indexOf(state) >= 0;
+    const chains = ['chiliz', 'base'].map((k) => Object.assign({}, CH[k], { on: k === chain, pick: () => this.act('chain', k) }));
+    return {
+      t: T[lang], s: s, mode: mode, lang: lang, showChains: showChains, chains: chains,
+      explorer: c.explorer, explorerUrl: c.url,
+      connect: () => this.act('connect'), switchNet: () => this.act('switch'), claim: () => this.act('claim'),
+      cancel: () => this.act('cancel'), retry: () => this.act('retry'), pickOther: () => this.act('chain', other),
+    };
+  }
+}
+</script>
+</body>
+</html>

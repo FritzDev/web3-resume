@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resume — hero and wallet transition</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/71b32ff6dcd12d004db4d8060737db79">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="site" id="top" data-mode="{{mode}}" data-motion="{{motion}}" lang="{{lang}}" style="width: 100%; min-height: 100%">
+
+<!-- ================= DEFAULT (editorial) ================= -->
+<sc-if value="{{isDefault}}" hint-placeholder-val="{{ true }}">
+<header class="hdr">
+  <div class="wrap">
+    <div class="hdr-in">
+      <a class="brand" href="#top">François Grignon</a>
+      <nav class="nav" aria-label="{{t.navLabel}}">
+        <sc-for list="{{nav}}" as="n" hint-placeholder-count="6"><a href="{{n.href}}">{{n.label}}</a></sc-for>
+      </nav>
+      <div class="hdr-r">
+        <div class="lang only-desk" role="group" aria-label="{{t.langLabel}}">
+          <button type="button" aria-pressed="{{isEN}}" onClick="{{setEN}}">EN</button>
+          <button type="button" aria-pressed="{{isFR}}" onClick="{{setFR}}">FR</button>
+        </div>
+        <div class="connect">
+          <p class="connect-note only-desk" style="margin: 0">{{t.connectNote}}</p>
+          <button type="button" class="btn btn-primary btn-sm only-desk" onClick="{{openModal}}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"></rect><path d="M3 10h18"></path><path d="M16 15h2"></path></svg>
+            {{t.connect}}
+          </button>
+          <button type="button" class="btn btn-primary btn-sm only-mob" onClick="{{openModal}}">{{t.connectShort}}</button>
+        </div>
+        <button type="button" class="icon-btn menu-btn" aria-label="{{t.menu}}" aria-expanded="{{navOpen}}" onClick="{{toggleNav}}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+        </button>
+      </div>
+    </div>
+    <sc-if value="{{navOpen}}" hint-placeholder-val="{{ false }}">
+      <div class="sheet">
+        <nav class="sheet-nav" aria-label="{{t.navLabel}}">
+          <sc-for list="{{nav}}" as="n" hint-placeholder-count="6"><a href="{{n.href}}" onClick="{{closeNav}}">{{n.label}}</a></sc-for>
+        </nav>
+        <div class="sheet-row only-mob" style="width: 100%">
+          <span>{{t.language}}</span>
+          <div class="lang" role="group" aria-label="{{t.langLabel}}">
+            <button type="button" aria-pressed="{{isEN}}" onClick="{{setEN}}">EN</button>
+            <button type="button" aria-pressed="{{isFR}}" onClick="{{setFR}}">FR</button>
+          </div>
+        </div>
+        <div class="only-mob" style="flex-direction: column; gap: 8px; width: 100%">
+          <button type="button" class="btn btn-primary btn-block" onClick="{{openModal}}">{{t.connect}}</button>
+          <p class="connect-note" style="margin: 0">{{t.connectNote}}</p>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-name">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div class="enter">
+          <p class="eyebrow">{{t.title}}</p>
+          <h1 id="hero-name">François Grignon</h1>
+          <p class="pitch">{{t.pitch}}</p>
+          <p class="meta" style="margin-bottom: 0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>
+            <span><span class="sr-only">{{t.locationLabel}} </span>France</span>
+          </p>
+          <div class="cta">
+            <a class="btn btn-primary" href="#contact">{{t.contact}}</a>
+            <a class="btn btn-ghost" href="https://www.linkedin.com/in/fgrignon" target="_blank" rel="noopener noreferrer">
+              LinkedIn
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"></path></svg>
+              <span class="sr-only">{{t.newTab}}</span>
+            </a>
+          </div>
+        </div>
+        <figure class="photo enter-2">
+          <img src="/_blob/692a2907728d953e3ad74a514b6312a6" alt="{{t.photoAlt}}">
+        </figure>
+      </div>
+    </div>
+  </section>
+</main>
+</sc-if>
+
+<!-- ================= CONNECTED (terminal) ================= -->
+<sc-if value="{{isTerminal}}" hint-placeholder-val="{{ false }}">
+<header class="hdr">
+  <div class="wrap">
+    <div class="hdr-in">
+      <a class="brand" href="#top">fg@resume<span class="ps">:~$</span></a>
+      <nav class="nav" aria-label="{{t.navLabel}}">
+        <sc-for list="{{nav}}" as="n" hint-placeholder-count="6"><a href="{{n.href}}">{{n.path}}</a></sc-for>
+      </nav>
+      <div class="hdr-r">
+        <div class="lang only-desk" role="group" aria-label="{{t.langLabel}}">
+          <button type="button" aria-pressed="{{isEN}}" onClick="{{setEN}}">EN</button>
+          <button type="button" aria-pressed="{{isFR}}" onClick="{{setFR}}">FR</button>
+        </div>
+        <div class="acct-wrap">
+          <button type="button" class="chip" aria-expanded="{{menuOpen}}" aria-haspopup="true" onClick="{{toggleMenu}}">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="net">{{netLabel}}</span>
+            <span>0x7a3F…91cB</span>
+            <span class="sr-only">{{t.accountMenu}}</span>
+          </button>
+          <sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
+            <div class="acct">
+              <dl>
+                <div class="acct-row"><dt>{{t.status}}</dt><dd style="color: var(--color-accent)">{{t.connected}}</dd></div>
+                <div class="acct-row"><dt>{{t.address}}</dt><dd>0x7a3F…91cB</dd></div>
+                <div class="acct-row"><dt>{{t.network}}</dt><dd>{{netLabel}}</dd></div>
+                <div class="acct-row"><dt>{{t.access}}</dt><dd>{{t.readOnly}}</dd></div>
+              </dl>
+              <div class="acct-actions">
+                <button type="button" class="btn btn-ghost btn-sm">{{t.copy}}</button>
+                <button type="button" class="btn btn-ghost btn-sm" onClick="{{disconnect}}">{{t.disconnect}}</button>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+        <button type="button" class="icon-btn menu-btn" aria-label="{{t.menu}}" aria-expanded="{{navOpen}}" onClick="{{toggleNav}}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+        </button>
+      </div>
+    </div>
+    <sc-if value="{{navOpen}}" hint-placeholder-val="{{ false }}">
+      <div class="sheet">
+        <nav class="sheet-nav" aria-label="{{t.navLabel}}">
+          <sc-for list="{{nav}}" as="n" hint-placeholder-count="6"><a href="{{n.href}}" onClick="{{closeNav}}">{{n.path}}</a></sc-for>
+        </nav>
+        <div class="sheet-row only-mob" style="width: 100%">
+          <span>--lang</span>
+          <div class="lang" role="group" aria-label="{{t.langLabel}}">
+            <button type="button" aria-pressed="{{isEN}}" onClick="{{setEN}}">EN</button>
+            <button type="button" aria-pressed="{{isFR}}" onClick="{{setFR}}">FR</button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-block only-mob" onClick="{{disconnect}}">{{t.disconnect}}</button>
+      </div>
+    </sc-if>
+  </div>
+</header>
+
+<main>
+  <section class="hero {{animClass}}" aria-labelledby="hero-name-t">
+    <div class="wrap">
+      <div class="t-grid">
+        <div class="term">
+          <div class="reveal" style="--d: 0ms">
+            <p class="cmd"><span class="ps">$</span>whoami</p>
+            <h1 id="hero-name-t" class="t-name"><span class="type">François Grignon</span><span class="caret" aria-hidden="true"></span></h1>
+          </div>
+          <div class="reveal" style="--d: 520ms">
+            <p class="cmd"><span class="ps">$</span>cat role.txt</p>
+            <p class="out t-role">{{t.title}}</p>
+          </div>
+          <div class="reveal" style="--d: 600ms">
+            <p class="cmd"><span class="ps">$</span>cat {{t.aboutFile}}</p>
+            <p class="out t-pitch">{{t.pitch}}</p>
+          </div>
+          <div class="reveal" style="--d: 680ms">
+            <p class="cmd"><span class="ps">$</span>echo $LOCATION</p>
+            <p class="out">France</p>
+          </div>
+          <div class="cta reveal" style="--d: 760ms; margin-top: 8px">
+            <a class="btn btn-primary" href="#contact">&gt; {{t.contact}}</a>
+            <a class="btn btn-ghost" href="https://www.linkedin.com/in/fgrignon" target="_blank" rel="noopener noreferrer">&gt; LinkedIn ↗<span class="sr-only"> {{t.newTab}}</span></a>
+          </div>
+          <p class="t-comment reveal" style="--d: 820ms"># {{t.comment}}</p>
+        </div>
+        <figure class="t-photo">
+          <div class="t-bar"><span>portrait.png</span><span>40 × 50 px</span></div>
+          <div class="t-img">
+            <img class="l-px" src="/_blob/1ef4d24eec32a7fcdeb126d1bbf844e2" alt="{{t.photoAltPx}}">
+            <img class="l-mid" src="/_blob/d9e0a9b251446cdf06dd7b2e7d255fbb" alt="" aria-hidden="true">
+            <img class="l-sharp" src="/_blob/692a2907728d953e3ad74a514b6312a6" alt="" aria-hidden="true">
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+</main>
+</sc-if>
+
+
+<!-- ================= SECTIONS (shared by both personalities) ================= -->
+<section class="sec" id="experience" aria-labelledby="h-xp">
+  <div class="wrap">
+    <div class="sec-h"><span class="sec-n d-only">01</span><h2 id="h-xp"><span class="d-only">{{t.h.xp}}</span><span class="t-only"><span class="ps">$</span> <span class="tcmd" style="--n: {{cmd.xp.n}}; animation-timing-function: steps({{cmd.xp.n}}, end)">{{cmd.xp.txt}}</span><span class="caret caret-sm" aria-hidden="true"></span></span></h2></div>
+    <div class="xp">
+      <span class="xp-now" aria-hidden="true"></span>
+      <sc-for list="{{xp}}" as="co" hint-placeholder-count="3">
+        <article class="xp-co">
+          <div>
+            <h3>{{co.company}}</h3>
+            <p class="xp-meta">{{co.meta}}</p>
+          </div>
+          <div class="xp-roles">
+            <sc-for list="{{co.roles}}" as="r" hint-placeholder-count="2">
+              <div class="xp-role">
+                <h4>{{r.title}}</h4>
+                <sc-if value="{{r.hasPeriod}}" hint-placeholder-val="{{ true }}"><p class="xp-period">{{r.period}}</p></sc-if>
+                <ul class="bul">
+                  <sc-for list="{{r.bullets}}" as="b" hint-placeholder-count="3"><li>{{b.x}}</li></sc-for>
+                </ul>
+              </div>
+            </sc-for>
+          </div>
+        </article>
+      </sc-for>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="expertise" aria-labelledby="h-sk">
+  <div class="wrap">
+    <div class="sec-h"><span class="sec-n d-only">02</span><h2 id="h-sk"><span class="d-only">{{t.h.sk}}</span><span class="t-only"><span class="ps">$</span> <span class="tcmd" style="--n: {{cmd.sk.n}}; animation-timing-function: steps({{cmd.sk.n}}, end)">{{cmd.sk.txt}}</span><span class="caret caret-sm" aria-hidden="true"></span></span></h2></div>
+    <div class="skills">
+      <sc-for list="{{skills}}" as="g" hint-placeholder-count="3">
+        <div class="skill">
+          <h3>{{g.name}}</h3>
+          <ul class="tags"><sc-for list="{{g.items}}" as="i" hint-placeholder-count="8"><li>{{i.x}}</li></sc-for></ul>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="github" aria-labelledby="h-gh">
+  <div class="wrap">
+    <div class="sec-h"><span class="sec-n d-only">03</span><h2 id="h-gh"><span class="d-only">GitHub</span><span class="t-only"><span class="ps">$</span> <span class="tcmd" style="--n: {{cmd.gh.n}}; animation-timing-function: steps({{cmd.gh.n}}, end)">{{cmd.gh.txt}}</span><span class="caret caret-sm" aria-hidden="true"></span></span></h2></div>
+    <div class="gh-top">
+      <div class="gh-prof">
+        <span class="gh-av" aria-hidden="true">FG</span>
+        <div><b>FritzDev</b><span>github.com/FritzDev</span></div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <span class="sample">{{t.sampleData}}</span>
+        <a class="btn btn-ghost btn-sm" href="https://github.com/FritzDev" target="_blank" rel="noopener noreferrer">{{t.viewProfile}} ↗<span class="sr-only"> {{t.newTab}}</span></a>
+      </div>
+    </div>
+    <div class="gh-row">
+      <div class="panel">
+        <h3>{{t.mainLangs}}</h3>
+        <div class="lang-bar" aria-hidden="true">
+          <sc-for list="{{langs}}" as="l" hint-placeholder-count="4"><i style="width: {{l.pct}}; background: {{l.color}}"></i></sc-for>
+        </div>
+        <ul class="lang-list">
+          <sc-for list="{{langs}}" as="l" hint-placeholder-count="4"><li><span class="sw" style="background: {{l.color}}" aria-hidden="true"></span>{{l.name}}<span class="pct">{{l.pct}}</span></li></sc-for>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>{{t.contrib}}</h3>
+        <div class="cal-scroll" role="img" aria-label="{{t.calAlt}}">
+          <div class="cal">
+            <sc-for list="{{cal}}" as="d" hint-placeholder-count="120"><span class="{{d.c}}" style="--w: {{d.w}}"></span></sc-for>
+          </div>
+        </div>
+        <div class="cal-legend" aria-hidden="true">
+          <em>{{t.less}}</em>
+          <span style="background: var(--cal-0)"></span><span style="background: var(--cal-1)"></span><span style="background: var(--cal-2)"></span><span style="background: var(--cal-3)"></span><span style="background: var(--cal-4)"></span>
+          <em>{{t.more}}</em>
+        </div>
+      </div>
+    </div>
+    <h3 style="margin: 0 0 16px; font-size: var(--fs-lg); font-weight: 600">{{t.repos}}</h3>
+    <div class="repos" style="grid-template-columns: repeat({{repoCols}}, minmax(0, 1fr))">
+      <sc-for list="{{repos}}" as="r" hint-placeholder-count="4">
+        <a class="repo" href="{{r.url}}" target="_blank" rel="noopener noreferrer">
+          <span class="repo-h">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"></path><path d="M5 17a3 3 0 0 1 3-3h11"></path></svg>
+            <span class="nm">{{r.name}}</span>
+          </span>
+          <sc-if value="{{r.ph}}" hint-placeholder-val="{{ false }}"><span class="repo-ph">{{t.phRepo}}</span></sc-if>
+          <p class="repo-desc">{{t.descPh}}</p>
+          <span class="repo-f">
+            <span class="lg"><span class="sw" style="background: {{r.color}}" aria-hidden="true"></span>{{r.lang}}</span>
+            <span>★ {{r.stars}}</span>
+            <span>{{t.updated}} {{r.upd}}</span>
+            <span class="src">{{r.cta}} ↗</span>
+          </span>
+        </a>
+      </sc-for>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="education" aria-labelledby="h-ed">
+  <div class="wrap">
+    <div class="sec-h"><span class="sec-n d-only">04</span><h2 id="h-ed"><span class="d-only">{{t.h.ed}}</span><span class="t-only"><span class="ps">$</span> <span class="tcmd" style="--n: {{cmd.ed.n}}; animation-timing-function: steps({{cmd.ed.n}}, end)">{{cmd.ed.txt}}</span><span class="caret caret-sm" aria-hidden="true"></span></span></h2></div>
+    <div class="trio">
+      <div>
+        <h3>{{t.eduH}}</h3>
+        <ul class="plain"><sc-for list="{{edu}}" as="e" hint-placeholder-count="2"><li><b>{{e.a}}</b><span>{{e.b}}</span></li></sc-for></ul>
+      </div>
+      <div>
+        <h3>{{t.langH}}</h3>
+        <ul class="plain"><sc-for list="{{spoken}}" as="e" hint-placeholder-count="2"><li><b>{{e.a}}</b><span>{{e.b}}</span></li></sc-for></ul>
+      </div>
+      <div>
+        <h3>{{t.intH}}</h3>
+        <ul class="plain"><sc-for list="{{interests}}" as="e" hint-placeholder-count="2"><li><b>{{e.a}}</b><span>{{e.b}}</span></li></sc-for></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="proof-of-visit" aria-labelledby="h-pov">
+  <div class="wrap">
+    <div class="sec-h"><span class="sec-n d-only">05</span><h2 id="h-pov"><span class="d-only">Proof of Visit</span><span class="t-only"><span class="ps">$</span> <span class="tcmd" style="--n: {{cmd.pov.n}}; animation-timing-function: steps({{cmd.pov.n}}, end)">{{cmd.pov.txt}}</span><span class="caret caret-sm" aria-hidden="true"></span></span></h2></div>
+    <p class="lede">{{t.povLede}}</p>
+    <div class="pov">
+      <div>
+        <ul class="pov-facts">
+          <sc-for list="{{povFacts}}" as="f" hint-placeholder-count="4"><li><b>{{f.a}}</b>{{f.b}}</li></sc-for>
+        </ul>
+        <div class="pov-art">
+          <img src="/_blob/d2d9c1cb342dacfc945a98d9d9cf9589" alt="">
+          <p style="margin: 0">{{t.povArtNote}}</p>
+        </div>
+      </div>
+      <dc-import name="PovCard" state="{{povState}}" chain="{{chain}}" lang="{{lang}}" mode="{{mode}}" on-action="{{povAction}}" hint-size="100%,520px"></dc-import>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="contact" aria-labelledby="h-ct">
+  <div class="wrap">
+    <div class="sec-h"><span class="sec-n d-only">06</span><h2 id="h-ct"><span class="d-only">Contact</span><span class="t-only"><span class="ps">$</span> <span class="tcmd" style="--n: {{cmd.ct.n}}; animation-timing-function: steps({{cmd.ct.n}}, end)">{{cmd.ct.txt}}</span><span class="caret caret-sm" aria-hidden="true"></span></span></h2></div>
+    <div class="contact">
+      <div class="contact-aside">
+        <p>{{t.ctLede}}</p>
+        <p class="hint" style="margin-bottom: 20px">{{t.ctOr}}</p>
+        <a class="btn btn-ghost btn-sm" href="https://www.linkedin.com/in/fgrignon" target="_blank" rel="noopener noreferrer">LinkedIn ↗<span class="sr-only"> {{t.newTab}}</span></a>
+      </div>
+      <div>
+        <sc-if value="{{formShown}}" hint-placeholder-val="{{ true }}">
+          <form class="form" onSubmit="{{submit}}" novalidate="">
+            <div class="field-row">
+              <div class="field">
+                <label for="f-name">{{t.fName}}</label>
+                <input class="input" id="f-name" name="name" autocomplete="name" required="" placeholder="{{t.phName}}" disabled="{{sending}}">
+              </div>
+              <div class="field">
+                <label for="f-email">{{t.fEmail}}</label>
+                <input class="input" id="f-email" name="email" type="email" autocomplete="email" required="" placeholder="{{t.phEmail}}" disabled="{{sending}}">
+              </div>
+            </div>
+            <fieldset class="field">
+              <legend>{{t.fReason}}</legend>
+              <div class="reasons">
+                <sc-for list="{{reasons}}" as="r" hint-placeholder-count="3">
+                  <div class="reason">
+                    <input type="radio" name="reason" id="{{r.id}}" checked="{{r.on}}" onChange="{{r.pick}}" disabled="{{sending}}">
+                    <label for="{{r.id}}">{{r.label}}</label>
+                  </div>
+                </sc-for>
+              </div>
+            </fieldset>
+            <div class="field">
+              <label for="f-msg">{{t.fMsg}}</label>
+              <textarea class="input" id="f-msg" name="message" required="" placeholder="{{t.phMsg}}" disabled="{{sending}}"></textarea>
+            </div>
+            <sc-if value="{{formError}}" hint-placeholder-val="{{ false }}">
+              <div class="notice n-err" role="alert">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+                <div><b>{{t.errT}}</b>{{t.errB}}</div>
+              </div>
+            </sc-if>
+            <div class="form-foot">
+              <button type="submit" class="btn btn-primary" disabled="{{sending}}">
+                <sc-if value="{{sending}}" hint-placeholder-val="{{ false }}"><span class="spin" style="border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor" aria-hidden="true"></span></sc-if>
+                {{sendLabel}}
+              </button>
+              <p class="hint">{{t.allReq}}</p>
+            </div>
+          </form>
+        </sc-if>
+        <sc-if value="{{formSuccess}}" hint-placeholder-val="{{ false }}">
+          <div class="done" role="status">
+            <span class="done-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>
+            <h3>{{t.okT}}</h3>
+            <p>{{t.okB}}</p>
+            <button type="button" class="btn btn-ghost btn-sm" onClick="{{resetForm}}">{{t.another}}</button>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="ftr">
+  <div class="wrap">
+    <div class="ftr-in">
+      <div>
+        <p class="ftr-brand">François Grignon</p>
+        <p>{{t.title}} · France</p>
+        <p style="margin-top: 12px"><a href="https://www.linkedin.com/in/fgrignon" target="_blank" rel="noopener noreferrer">LinkedIn ↗<span class="sr-only"> {{t.newTab}}</span></a></p>
+      </div>
+      <div>
+        <h3>{{t.privH}}</h3>
+        <p>{{t.priv}}</p>
+      </div>
+    </div>
+    <p class="ftr-legal"><span>© 2026 François Grignon</span><span>Portions © 2025 Reown, Inc. All Rights Reserved</span></p>
+  </div>
+</footer>
+
+<!-- ================= WALLET MODAL (Reown AppKit-style mock) ================= -->
+<sc-if value="{{showModal}}" hint-placeholder-val="{{ false }}">
+<div class="scrim">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <div class="m-head">
+      <span aria-hidden="true"></span>
+      <h2 id="m-title">{{t.mTitle}}</h2>
+      <button type="button" class="m-x" aria-label="{{t.close}}" onClick="{{closeModal}}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+
+    <sc-if value="{{isPicker}}" hint-placeholder-val="{{ true }}">
+      <p class="m-note">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-top: 1px"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+        <span>{{t.mNote}}</span>
+      </p>
+      <ul class="w-list">
+        <sc-for list="{{wallets}}" as="w" hint-placeholder-count="5">
+          <li>
+            <button type="button" class="w-item" onClick="{{w.pick}}">
+              <span class="w-ico" style="background: {{w.bg}}; color: {{w.fg}}" aria-hidden="true">{{w.mono}}</span>
+              <span>{{w.name}}</span>
+              <sc-if value="{{w.hasTag}}" hint-placeholder-val="{{ false }}"><span class="w-tag">{{w.tag}}</span></sc-if>
+            </button>
+          </li>
+        </sc-for>
+      </ul>
+      <p class="m-foot" style="margin: 0">{{t.mFoot}}</p>
+    </sc-if>
+
+    <sc-if value="{{isConnecting}}" hint-placeholder-val="{{ false }}">
+      <div class="m-state" role="status">
+        <div class="ring"><span class="w-ico" style="background: {{walletBg}}; color: {{walletFg}}" aria-hidden="true">{{walletMono}}</span></div>
+        <h3>{{t.continueIn}} {{wallet}}</h3>
+        <p>{{t.acceptReq}}</p>
+        <div class="m-actions">
+          <button type="button" class="btn btn-ghost" style="border-color: #DDD8CC; color: #1D241F" onClick="{{backToPicker}}">{{t.cancel}}</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isDeclined}}" hint-placeholder-val="{{ false }}">
+      <div class="m-state" role="alert">
+        <div class="badge-x"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg></div>
+        <h3>{{t.declined}}</h3>
+        <p>{{t.declinedBody}}</p>
+        <div class="m-actions">
+          <button type="button" class="btn btn-primary" style="background: #1F6B4A; color: #FFFFFF" onClick="{{retryWallet}}">{{t.retry}}</button>
+          <button type="button" class="btn btn-ghost" style="border-color: #DDD8CC; color: #1D241F" onClick="{{backToPicker}}">{{t.otherWallet}}</button>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<!-- ================= BOOT SEQUENCE ================= -->
+<sc-if value="{{showBoot}}" hint-placeholder-val="{{ false }}">
+<div class="boot" role="status" aria-live="polite">
+  <div class="boot-box">
+    <p class="boot-title">{{t.bootTitle}}</p>
+    <sc-for list="{{bootLines}}" as="b" hint-placeholder-count="3">
+      <p class="boot-line"><span style="color: #4ADE80">&gt;</span><span class="k">{{b.k}}</span><span class="dots" aria-hidden="true"></span><span class="v">{{b.v}}</span></p>
+    </sc-for>
+    <div class="boot-bar" aria-hidden="true"><i style="width: {{bootPct}}"></i></div>
+    <div class="boot-foot">
+      <span>{{bootCount}}</span>
+      <button type="button" class="boot-skip" onClick="{{skip}}">{{t.skip}} →</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<!-- ================= PROTOTYPE CONTROLS (not part of the site) ================= -->
+<sc-if value="{{demoOpen}}" hint-placeholder-val="{{ true }}">
+<aside class="demo" aria-label="Prototype controls">
+  <div class="demo-h">
+    <b>Prototype controls</b>
+    <button type="button" aria-label="Collapse prototype controls" onClick="{{hideDemo}}" style="min-height: 28px; padding: 2px 8px">–</button>
+  </div>
+  <p class="demo-label" style="margin-top: 0">Hero state</p>
+  <div class="demo-grid">
+    <sc-for list="{{demoStates}}" as="d" hint-placeholder-count="8">
+      <button type="button" aria-pressed="{{d.active}}" onClick="{{d.go}}">{{d.label}}</button>
+    </sc-for>
+  </div>
+  <button type="button" class="demo-play" onClick="{{playAll}}">▶ Play connect → terminal</button>
+  <p class="demo-label">Proof of Visit</p>
+  <div class="demo-grid">
+    <sc-for list="{{demoPov}}" as="d" hint-placeholder-count="11">
+      <button type="button" aria-pressed="{{d.active}}" onClick="{{d.go}}">{{d.label}}</button>
+    </sc-for>
+  </div>
+  <p class="demo-label">Contact form</p>
+  <div class="demo-grid">
+    <sc-for list="{{demoForm}}" as="d" hint-placeholder-count="4">
+      <button type="button" aria-pressed="{{d.active}}" onClick="{{d.go}}">{{d.label}}</button>
+    </sc-for>
+  </div>
+  <p class="demo-label">GitHub repositories</p>
+  <div class="demo-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+    <sc-for list="{{demoRepos}}" as="d" hint-placeholder-count="3">
+      <button type="button" aria-pressed="{{d.active}}" onClick="{{d.go}}">{{d.label}}</button>
+    </sc-for>
+  </div>
+  <p class="demo-label">Language</p>
+  <div class="demo-grid">
+    <button type="button" aria-pressed="{{isEN}}" onClick="{{setEN}}">EN</button>
+    <button type="button" aria-pressed="{{isFR}}" onClick="{{setFR}}">FR</button>
+  </div>
+  <p class="demo-label">Motion</p>
+  <div class="demo-grid">
+    <button type="button" aria-pressed="{{motionFull}}" onClick="{{setFull}}">Full</button>
+    <button type="button" aria-pressed="{{motionReduced}}" onClick="{{setReduced}}">Reduced</button>
+  </div>
+</aside>
+</sc-if>
+<sc-if value="{{demoClosed}}" hint-placeholder-val="{{ false }}">
+  <button type="button" class="demo-pill" onClick="{{showDemo}}">Prototype controls</button>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"initialPhase":{"editor":"enum","options":["default","connected"],"default":"default"},"demoStart":{"editor":"enum","options":["open","closed"],"default":"open"},"$preview":{"width":1440,"height":6400}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    this.timers = [];
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.setState({ reduced: true });
+    } catch (e) {}
+  }
+  componentWillUnmount() { this.clearTimers(); }
+  clearTimers() { (this.timers || []).forEach(function (t) { clearTimeout(t); }); this.timers = []; }
+  later(fn, ms) { this.timers = this.timers || []; this.timers.push(setTimeout(fn, ms)); }
+  st() { return this.state || {}; }
+  phase() { return this.st().phase || this.props.initialPhase || 'default'; }
+  go(patch) {
+    this.clearTimers();
+    this.setState(Object.assign({ menuOpen: false, navOpen: false }, patch));
+  }
+  scrollTo(id) {
+    setTimeout(function () {
+      try { var el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'start' }); } catch (e) {}
+    }, 60);
+  }
+  startBoot() {
+    this.clearTimers();
+    if (this.st().reduced) { this.setState({ phase: 'connected', anim: false, menuOpen: false, navOpen: false }); return; }
+    this.setState({ phase: 'boot', bootStep: 1, menuOpen: false, navOpen: false });
+    [2, 3, 4, 5].forEach((n, i) => this.later(() => this.setState({ bootStep: n }), 200 * (i + 1)));
+    this.later(() => this.setState({ phase: 'connected', anim: true }), 1150);
+  }
+  pickWallet(name) {
+    this.go({ phase: 'connecting', wallet: name });
+    this.later(() => this.startBoot(), 1500);
+  }
+  povAction(type, arg) {
+    const cur = this.st().pov || 'ready';
+    if (type === 'connect') { this.go({ phase: 'modal' }); return; }
+    if (type === 'switch' || type === 'retry') { this.clearTimers(); this.setState({ pov: 'ready' }); return; }
+    if (type === 'cancel') { this.clearTimers(); this.setState({ pov: 'rejected' }); return; }
+    if (type === 'chain') {
+      const next = (cur === 'already' || cur === 'claimed' || cur === 'rejected' || cur === 'error') ? 'ready' : cur;
+      this.setState({ chain: arg, pov: next });
+      return;
+    }
+    if (type === 'claim') {
+      this.clearTimers();
+      this.setState({ pov: 'signing' });
+      this.later(() => this.setState({ pov: 'minting' }), 2200);
+      this.later(() => this.setState({ pov: 'claimed' }), 4400);
+    }
+  }
+  submitForm(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    this.clearTimers();
+    this.setState({ form: 'sending' });
+    this.later(() => this.setState({ form: 'success' }), 1400);
+  }
+
+  renderVals() {
+    const s = this.st();
+    const phase = this.phase();
+    const lang = s.lang || 'en';
+    const reduced = !!s.reduced;
+    const demoOpen = s.demoOpen !== undefined ? s.demoOpen : (this.props.demoStart || 'open') === 'open';
+    const chain = s.chain || 'chiliz';
+    const chainLabel = chain === 'base' ? 'Base' : 'Chiliz Chain';
+    const isTerminal = phase === 'connected';
+    const povState = isTerminal ? (s.pov || 'ready') : 'disconnected';
+    const form = s.form || 'idle';
+    const reason = s.reason || 'job';
+    const repoCount = s.repoCount || 4;
+
+    const I18N = {
+      en: {
+        navLabel: 'Sections', langLabel: 'Language', language: 'Language', menu: 'Menu',
+        nav: ['Experience', 'Expertise', 'GitHub', 'Education', 'Proof of Visit', 'Contact'],
+        paths: ['experience', 'expertise', 'github', 'education', 'proof-of-visit', 'contact'],
+        connect: 'Connect wallet', connectShort: 'Connect',
+        connectNote: 'Read-only: only reads your address',
+        title: 'Backend & Blockchain Engineer',
+        pitch: 'Backend & Blockchain Engineer with 7+ years of experience, including 5 at Chiliz. Currently on the Core Protocol team: Go EVM client, system contracts and security audits. Looking for new technical challenges.',
+        locationLabel: 'Location:', contact: 'Contact me', newTab: '(opens in a new tab)',
+        photoAlt: 'Portrait of François Grignon', photoAltPx: 'Pixel-art portrait of François Grignon',
+        aboutFile: 'about.md', comment: 'wallet connected · read-only · nothing to sign here',
+        accountMenu: 'Account menu', status: 'status', connected: 'connected', address: 'address', network: 'network',
+        access: 'access', readOnly: 'read-only', copy: 'Copy address', disconnect: 'Disconnect',
+        mTitle: 'Connect a wallet', close: 'Close',
+        mNote: 'Connecting only reads your wallet address. No transaction, no fees.',
+        mFoot: 'No wallet? Everything on this site is readable without one.',
+        allWallets: 'All wallets', installed: 'Installed', qr: 'QR code',
+        continueIn: 'Continue in', acceptReq: 'Accept the connection request in your wallet.', cancel: 'Cancel',
+        declined: 'Connection declined', declinedBody: 'No problem: the site works the same without a wallet.',
+        retry: 'Try again', otherWallet: 'Choose another wallet',
+        bootTitle: 'SWITCHING TO TERMINAL MODE', skip: 'Skip',
+        b: ['wallet handshake', 'address 0x7a3F…91cB', 'network Chiliz Chain', 'loading terminal profile', 'portrait → 8-bit'],
+        h: { xp: 'Experience', sk: 'Technical expertise', ed: 'Education, languages & interests' },
+        sampleData: 'Sample data · replaced by live GitHub data', viewProfile: 'View profile',
+        mainLangs: 'Main languages', contrib: 'Contributions in the last year',
+        calAlt: 'Contribution calendar for the last 12 months (sample data)', less: 'Less', more: 'More',
+        repos: 'Repositories', phRepo: 'PLACEHOLDER NAME', descPh: '[Description from GitHub]', updated: 'Updated',
+        source: 'Source code', open: 'Open',
+        eduH: 'Education', langH: 'Languages', intH: 'Interests',
+        povLede: 'Leave a trace of your visit: a free NFT that shows your wallet came by. Entirely optional, and the same image for everyone.',
+        povArtNote: 'The artwork every visitor receives. 8-bit, square, terminal style.',
+        ctLede: 'Recruiter or potential client? Tell me about the role or the project and I’ll get back to you.',
+        ctOr: 'Prefer LinkedIn? Send me a message there.',
+        fName: 'Name', fEmail: 'Email', fReason: 'Reason', fMsg: 'Message',
+        phName: 'Your name', phEmail: 'you@company.com', phMsg: 'A few lines about the role or the project',
+        reasons: ['Job opportunity', 'Freelance project', 'Other'],
+        send: 'Send message', sending: 'Sending…', allReq: 'All fields are required.',
+        errT: 'Your message couldn’t be sent.', errB: ' Please try again in a moment, or reach me on LinkedIn.',
+        okT: 'Message sent', okB: 'Thanks! I’ll get back to you soon.', another: 'Send another message',
+        privH: 'Privacy',
+        priv: 'No cookies, no tracking. Connecting a wallet only reads its public address, which is not stored. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you.',
+      },
+      fr: {
+        navLabel: 'Sections', langLabel: 'Langue', language: 'Langue', menu: 'Menu',
+        nav: ['Expérience', 'Compétences', 'GitHub', 'Formation', 'Proof of Visit', 'Contact'],
+        paths: ['experience', 'competences', 'github', 'formation', 'proof-of-visit', 'contact'],
+        connect: 'Connecter un wallet', connectShort: 'Connecter',
+        connectNote: 'Lecture seule : lit uniquement votre adresse',
+        title: 'Ingénieur Backend & Blockchain',
+        pitch: 'Ingénieur Backend & Blockchain, 7+ ans d’expérience dont 5 chez Chiliz. Équipe Core Protocol : client EVM en Go, system contracts et audits de sécurité. En recherche de nouveaux défis techniques.',
+        locationLabel: 'Localisation :', contact: 'Me contacter', newTab: '(nouvel onglet)',
+        photoAlt: 'Portrait de François Grignon', photoAltPx: 'Portrait de François Grignon en pixel art',
+        aboutFile: 'a-propos.md', comment: 'wallet connecté · lecture seule · rien à signer ici',
+        accountMenu: 'Menu du compte', status: 'statut', connected: 'connecté', address: 'adresse', network: 'réseau',
+        access: 'accès', readOnly: 'lecture seule', copy: 'Copier l’adresse', disconnect: 'Se déconnecter',
+        mTitle: 'Connecter un wallet', close: 'Fermer',
+        mNote: 'La connexion lit uniquement l’adresse de votre wallet. Aucune transaction, aucun frais.',
+        mFoot: 'Pas de wallet ? Tout le site reste lisible sans.',
+        allWallets: 'Tous les wallets', installed: 'Installé', qr: 'QR code',
+        continueIn: 'Continuez dans', acceptReq: 'Acceptez la demande de connexion dans votre wallet.', cancel: 'Annuler',
+        declined: 'Connexion refusée', declinedBody: 'Aucun souci : le site fonctionne de la même façon sans wallet.',
+        retry: 'Réessayer', otherWallet: 'Choisir un autre wallet',
+        bootTitle: 'PASSAGE EN MODE TERMINAL', skip: 'Passer',
+        b: ['poignée de main wallet', 'adresse 0x7a3F…91cB', 'réseau Chiliz Chain', 'chargement du profil terminal', 'portrait → 8 bits'],
+        h: { xp: 'Expérience', sk: 'Compétences techniques', ed: 'Formation, langues & centres d’intérêt' },
+        sampleData: 'Données d’exemple · remplacées par les données GitHub', viewProfile: 'Voir le profil',
+        mainLangs: 'Langages principaux', contrib: 'Contributions sur les 12 derniers mois',
+        calAlt: 'Calendrier des contributions sur 12 mois (données d’exemple)', less: 'Moins', more: 'Plus',
+        repos: 'Dépôts', phRepo: 'NOM PROVISOIRE', descPh: '[Description issue de GitHub]', updated: 'Mis à jour',
+        source: 'Code source', open: 'Ouvrir',
+        eduH: 'Formation', langH: 'Langues', intH: 'Centres d’intérêt',
+        povLede: 'Laissez une trace de votre passage : un NFT gratuit qui montre que votre wallet est passé par ici. Entièrement facultatif, même image pour tout le monde.',
+        povArtNote: 'Le visuel reçu par chaque visiteur. 8 bits, carré, style terminal.',
+        ctLede: 'Recruteur ou client potentiel ? Parlez-moi du poste ou du projet, je vous réponds rapidement.',
+        ctOr: 'Vous préférez LinkedIn ? Écrivez-moi là-bas.',
+        fName: 'Nom', fEmail: 'E-mail', fReason: 'Motif', fMsg: 'Message',
+        phName: 'Votre nom', phEmail: 'vous@entreprise.com', phMsg: 'Quelques lignes sur le poste ou le projet',
+        reasons: ['Offre d’emploi', 'Mission freelance', 'Autre'],
+        send: 'Envoyer', sending: 'Envoi…', allReq: 'Tous les champs sont obligatoires.',
+        errT: 'Votre message n’a pas pu être envoyé.', errB: ' Réessayez dans un instant, ou contactez-moi sur LinkedIn.',
+        okT: 'Message envoyé', okB: 'Merci ! Je vous réponds rapidement.', another: 'Envoyer un autre message',
+        privH: 'Confidentialité',
+        priv: 'Aucun cookie, aucun suivi. Connecter un wallet lit uniquement son adresse publique, qui n’est pas conservée. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire servent uniquement à vous répondre.',
+      },
+    };
+    const t = I18N[lang];
+    const ids = ['experience', 'expertise', 'github', 'education', 'proof-of-visit', 'contact'];
+    const nav = t.nav.map((label, i) => ({ label: label, href: '#' + ids[i], path: './' + t.paths[i] }));
+    const pth = { xp: t.paths[0], sk: t.paths[1], ed: t.paths[3] };
+    const mk = (txt) => ({ txt: txt, n: txt.length });
+    const cmd = { xp: mk('cd ~/' + t.paths[0]), sk: mk('cd ~/' + t.paths[1]), gh: mk('cd ~/github'), ed: mk('cd ~/' + t.paths[3]), pov: mk('cd ~/proof-of-visit'), ct: mk('./contact --me') };
+    const L = (arr) => arr.map((x) => ({ x: x }));
+
+    /* ---- content (from the brief, verbatim) ---- */
+    const XP = {
+      en: [
+        { company: 'Chiliz', meta: 'Lyon (full remote) · September 2021 – Present', roles: [
+          { title: 'Blockchain Engineer, Core Protocol team', period: 'January 2026 – Present', bullets: [
+            'Contribute to the Chiliz Chain client (Go, BSC fork, PoSA).',
+            'Maintain and upgrade system contracts (governance, staking, validators).',
+            'Coordinated two Halborn audits (system contracts and Fan Tokens).',
+            'Automated upstream sync: LLM agents triage every BSC release.'] },
+          { title: 'Blockchain Engineer, dApps team', period: 'July 2023 – December 2025', bullets: [
+            'Built an in-house multi-chain EVM indexer and event decoder (API, SNS/SQS) serving Socios.com and internal teams.',
+            'Built an internal API driving Fireblocks (transfers, contract deployments, on-chain actions, vaults), shared across teams.',
+            'Maintain the Governance dApp; built the LayerZero bridge (Next.js).',
+            'Deployed production smart contracts (Solidity, Foundry); run apps on AWS, Docker and Kubernetes (ArgoCD).'] },
+          { title: 'Lead Developer', period: 'September 2021 – June 2023', bullets: [
+            'Tech lead of a 6-person team (2 devs, QA, PO, manager) across backend and frontend, building on-ramp and fraud-detection systems for Socios.com (1.5M+ users).',
+            'Designed backend services and REST APIs in PHP/Symfony with PostgreSQL, deployed on AWS with Docker and Kubernetes.'] },
+        ] },
+        { company: 'Smile', meta: 'IT consultancy · Lille · 2019 – 2021', roles: [
+          { title: 'Backend Developer', period: '', bullets: [
+            'Built PHP/Symfony backends for Eqiom, Illicado and Disruptual.',
+            'Docker & Kubernetes R&D with the Innovation Unit between missions.'] },
+        ] },
+        { company: 'Mavoco', meta: 'Klagenfurt · 2019', roles: [
+          { title: 'Web Developer', period: '', bullets: ['Developed various client-side modules and REST APIs in PHP.'] },
+        ] },
+      ],
+      fr: [
+        { company: 'Chiliz', meta: 'Lyon (100 % télétravail) · septembre 2021 – aujourd’hui', roles: [
+          { title: 'Ingénieur Blockchain, équipe Core Protocol', period: 'janvier 2026 – aujourd’hui', bullets: [
+            'Contribution au client de la Chiliz Chain (Go, fork de BSC, PoSA).',
+            'Évolution des system contracts (gouvernance, staking, validateurs).',
+            'Coordination de deux audits Halborn (system contracts, Fan Tokens).',
+            'Synchro upstream automatisée par agents LLM (tri des releases BSC).'] },
+          { title: 'Ingénieur Blockchain, équipe dApps', period: 'juillet 2023 – décembre 2025', bullets: [
+            'Indexeur EVM multi-chaînes et décodeur d’événements maison (API, SNS/SQS) pour Socios.com et les équipes internes.',
+            'API interne pilotant Fireblocks (transferts, déploiement de contrats, actions on-chain, vaults), partagée entre équipes.',
+            'Maintenance de la dApp Governance ; bridge LayerZero (Next.js).',
+            'Smart contracts en production (Solidity, Foundry) ; apps déployées sur AWS, Docker et Kubernetes (ArgoCD).'] },
+          { title: 'Lead Développeur', period: 'septembre 2021 – juin 2023', bullets: [
+            'Tech lead d’une équipe de 6 (2 devs, QA, PO, manager) sur le back et le front : paiements (on-ramp) et détection de fraude pour Socios.com (1,5M+ utilisateurs).',
+            'Conception de services backend et d’API REST en PHP/Symfony avec PostgreSQL, déployés sur AWS avec Docker et Kubernetes.'] },
+        ] },
+        { company: 'Smile', meta: 'ESN · Lille · 2019 – 2021', roles: [
+          { title: 'Développeur Backend', period: '', bullets: [
+            'Backends PHP/Symfony pour Eqiom, Illicado et Disruptual.',
+            'R&D Docker et Kubernetes avec le pôle innovation en intercontrat.'] },
+        ] },
+        { company: 'Mavoco', meta: 'Klagenfurt · 2019', roles: [
+          { title: 'Développeur Web', period: '', bullets: ['Développement de modules côté client et d’API REST en PHP.'] },
+        ] },
+      ],
+    };
+    const xp = XP[lang].map((co) => Object.assign({}, co, { roles: co.roles.map((r) => Object.assign({}, r, { hasPeriod: !!r.period, bullets: L(r.bullets) })) }));
+
+    const SK = {
+      en: [
+        ['Blockchain & Web3', ['Go', 'Solidity', 'Foundry', 'Hardhat', 'Viem', 'Ethers.js', 'LayerZero', 'Fireblocks', 'DFNS', 'Geth/BSC', 'PoSA consensus', 'EVM internals', 'Smart contract security']],
+        ['Backend & Architecture', ['TypeScript (Node.js & NestJS)', 'PHP (Symfony)', 'PostgreSQL', 'REST & GraphQL APIs', 'Message Queues (SQS & BullMQ)']],
+        ['DevOps & Cloud', ['GitHub', 'Docker', 'Kubernetes', 'ArgoCD', 'AWS', 'Vercel', 'Datadog']],
+      ],
+      fr: [
+        ['Blockchain & Web3', ['Go', 'Solidity', 'Foundry', 'Hardhat', 'Viem', 'Ethers.js', 'LayerZero', 'Fireblocks', 'DFNS', 'Geth/BSC', 'consensus PoSA', 'EVM', 'sécurité des smart contracts']],
+        ['Backend & architecture', ['TypeScript (Node.js & NestJS)', 'PHP (Symfony)', 'PostgreSQL', 'API REST & GraphQL', 'files de messages (SQS & BullMQ)']],
+        ['DevOps & Cloud', ['GitHub', 'Docker', 'Kubernetes', 'ArgoCD', 'AWS', 'Vercel', 'Datadog']],
+      ],
+    };
+    const skills = SK[lang].map((g) => ({ name: g[0], items: L(g[1]) }));
+
+    const EDU = {
+      en: {
+        edu: [{ a: 'Bachelor’s degree, Computer Science & Networks', b: 'Lycée Privé Saint Joseph · 2015–2016' }, { a: 'BTS IT & Networks', b: 'Lycée Privé Saint Joseph · 2013–2015' }],
+        spoken: [{ a: 'French', b: 'Native' }, { a: 'English', b: 'Professional' }],
+        interests: [{ a: 'Sports', b: 'Mountain biking, climbing, badminton, airsoft' }, { a: 'Tech', b: '3D printing, coding, emerging tech' }],
+        facts: [{ a: 'Free', b: 'You sign a message, I pay the gas.' }, { a: 'Non-transferable', b: 'It stays in the wallet that claimed it.' },
+          { a: 'One per wallet', b: 'One per wallet on each chain.' }, { a: 'Chiliz Chain or Base', b: 'You choose where it’s minted.' }],
+      },
+      fr: {
+        edu: [{ a: 'Bachelor Informatique & Réseaux', b: 'Lycée Privé Saint Joseph · 2015–2016' }, { a: 'BTS Informatique & Réseaux', b: 'Lycée Privé Saint Joseph · 2013–2015' }],
+        spoken: [{ a: 'Français', b: 'Langue maternelle' }, { a: 'Anglais', b: 'Professionnel' }],
+        interests: [{ a: 'Sport', b: 'VTT, escalade, badminton, airsoft' }, { a: 'Tech', b: 'Impression 3D, code, nouvelles technologies' }],
+        facts: [{ a: 'Gratuit', b: 'Vous signez un message, je paie le gas.' }, { a: 'Non transférable', b: 'Il reste dans le wallet qui l’a réclamé.' },
+          { a: 'Un par wallet', b: 'Un seul par wallet et par chaîne.' }, { a: 'Chiliz Chain ou Base', b: 'Vous choisissez où il est minté.' }],
+      },
+    }[lang];
+
+    /* ---- GitHub (sample numbers only) ---- */
+    const langs = [
+      { name: 'Solidity', pct: '38%', color: 'var(--lang-1)' }, { name: 'TypeScript', pct: '34%', color: 'var(--lang-2)' },
+      { name: 'Go', pct: '18%', color: 'var(--lang-3)' }, { name: 'PHP', pct: '10%', color: 'var(--lang-4)' },
+    ];
+    if (!this._cal) {
+      this._cal = [];
+      for (let i = 0; i < 53 * 7; i++) {
+        let v = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1;
+        if (i % 7 === 0 || i % 7 === 6) v *= 0.45;
+        const lv = v < 0.32 ? 0 : v < 0.55 ? 1 : v < 0.75 ? 2 : v < 0.9 ? 3 : 4;
+        this._cal.push({ c: 'l' + lv, w: Math.floor(i / 7) });
+      }
+    }
+    const REPOS = [
+      { name: 'PepperFighter', lang: 'Solidity', color: 'var(--lang-1)', ph: false, stars: 3, upd: lang === 'fr' ? 'il y a 2 sem.' : '2 weeks ago' },
+      { name: 'etoile-gym', lang: 'TypeScript', color: 'var(--lang-2)', ph: false, stars: 1, upd: lang === 'fr' ? 'il y a 5 j' : '5 days ago' },
+      { name: 'resume-website', lang: 'TypeScript', color: 'var(--lang-2)', ph: true, src: true, stars: 0, upd: lang === 'fr' ? 'aujourd’hui' : 'today' },
+      { name: 'proof-of-visit-contract', lang: 'Solidity', color: 'var(--lang-1)', ph: true, src: true, stars: 0, upd: lang === 'fr' ? 'aujourd’hui' : 'today' },
+      { name: 'future-repo-5', lang: 'Go', color: 'var(--lang-3)', ph: true, stars: 0, upd: '—' },
+      { name: 'future-repo-6', lang: 'PHP', color: 'var(--lang-4)', ph: true, stars: 0, upd: '—' },
+    ];
+    const repos = REPOS.slice(0, repoCount).map((r) => Object.assign({}, r, {
+      url: 'https://github.com/FritzDev/' + r.name, cta: r.src ? t.source : t.open,
+    }));
+    const repoCols = repoCount <= 2 || repoCount === 4 ? 2 : 3;
+
+    /* ---- wallet modal ---- */
+    const W = [
+      { name: 'MetaMask', mono: 'MM', bg: '#F6851B', fg: '#1D241F', tag: t.installed },
+      { name: 'WalletConnect', mono: 'WC', bg: '#2F6FEB', fg: '#FFFFFF', tag: t.qr },
+      { name: 'Coinbase Wallet', mono: 'CB', bg: '#0045D8', fg: '#FFFFFF', tag: '' },
+      { name: 'Rabby', mono: 'R', bg: '#4F5BD5', fg: '#FFFFFF', tag: '' },
+      { name: t.allWallets, mono: '⋯', bg: '#E6E3DB', fg: '#1D241F', tag: '' },
+    ];
+    const walletName = s.wallet || 'MetaMask';
+    const cur = W.find((w) => w.name === walletName) || W[0];
+    const wallets = W.map((w) => Object.assign({}, w, { hasTag: !!w.tag, pick: () => this.pickWallet(w.name === t.allWallets ? 'MetaMask' : w.name) }));
+
+    const bootStep = s.bootStep || 1;
+    const vals = ['ok', t.readOnly, 'ok', 'ok', 'ok'];
+    const bootLines = t.b.slice(0, bootStep).map((k, i) => ({ k: k, v: vals[i] }));
+
+    /* ---- contact form ---- */
+    const reasons = ['job', 'freelance', 'other'].map((k, i) => ({ id: 'r-' + k, label: t.reasons[i], on: reason === k, pick: () => this.setState({ reason: k }) }));
+
+    /* ---- prototype controls ---- */
+    const DS = [
+      ['default', 'Default', () => this.go({ phase: 'default' })],
+      ['modal', 'Wallet modal', () => this.go({ phase: 'modal' })],
+      ['connecting', 'Waiting wallet', () => this.go({ phase: 'connecting', wallet: 'MetaMask' })],
+      ['declined', 'Declined', () => this.go({ phase: 'declined', wallet: 'MetaMask' })],
+      ['boot', 'Boot (paused)', () => this.go({ phase: 'boot', bootStep: 3 })],
+      ['connected', 'Connected', () => this.go({ phase: 'connected', anim: false })],
+      ['menu', 'Account menu', () => this.go({ phase: 'connected', anim: false, menuOpen: true })],
+      ['nav', 'Mobile menu', () => this.go({ navOpen: true })],
+    ];
+    const activeKey = s.menuOpen ? 'menu' : s.navOpen ? 'nav' : phase;
+    const demoStates = DS.map((d) => ({ label: d[1], active: activeKey === d[0], go: d[2] }));
+    const PV = [['disconnected', 'Not connected'], ['wrong', 'Wrong network'], ['ready', 'Ready'], ['signing', 'Signing'],
+      ['rejected', 'Rejected'], ['minting', 'Minting'], ['claimed', 'Claimed'], ['already', 'Already claimed'],
+      ['rate', 'Too many req.'], ['daily', 'Daily limit'], ['error', 'Error']];
+    const demoPov = PV.map((p) => ({ label: p[1], active: povState === p[0] && phase !== 'boot', go: () => {
+      this.go(p[0] === 'disconnected' ? { phase: 'default', pov: null } : { phase: 'connected', anim: false, pov: p[0] });
+      this.scrollTo('proof-of-visit');
+    } }));
+    const demoForm = [['idle', 'Idle'], ['sending', 'Sending'], ['success', 'Success'], ['error', 'Error']].map((f) => ({
+      label: f[1], active: form === f[0], go: () => { this.go({ form: f[0] }); this.scrollTo('contact'); },
+    }));
+    const demoRepos = [2, 4, 6].map((n) => ({ label: n + ' repos', active: repoCount === n, go: () => { this.setState({ repoCount: n }); this.scrollTo('github'); } }));
+
+    return {
+      t: t, nav: nav, pth: pth, cmd: cmd, lang: lang,
+      mode: isTerminal ? 'terminal' : 'default',
+      motion: reduced ? 'reduced' : 'full',
+      isDefault: !isTerminal, isTerminal: isTerminal,
+      isEN: lang === 'en', isFR: lang === 'fr',
+      setEN: () => this.setState({ lang: 'en' }), setFR: () => this.setState({ lang: 'fr' }),
+      navOpen: !!s.navOpen, menuOpen: !!s.menuOpen,
+      toggleNav: () => this.setState({ navOpen: !s.navOpen }),
+      closeNav: () => this.setState({ navOpen: false }),
+      toggleMenu: () => this.setState({ menuOpen: !s.menuOpen }),
+      openModal: () => this.go({ phase: 'modal' }),
+      closeModal: () => this.go({ phase: 'default' }),
+      backToPicker: () => this.go({ phase: 'modal' }),
+      retryWallet: () => this.pickWallet(walletName),
+      disconnect: () => this.go({ phase: 'default', anim: false, pov: null }),
+      skip: () => this.go({ phase: 'connected', anim: false }),
+      showModal: phase === 'modal' || phase === 'connecting' || phase === 'declined',
+      isPicker: phase === 'modal', isConnecting: phase === 'connecting', isDeclined: phase === 'declined',
+      wallets: wallets, wallet: cur.name, walletMono: cur.mono, walletBg: cur.bg, walletFg: cur.fg,
+      netLabel: povState === 'wrong' ? 'Ethereum' : chainLabel,
+      showBoot: phase === 'boot',
+      bootLines: bootLines, bootPct: (bootStep / 5 * 100) + '%', bootCount: bootStep + '/5',
+      animClass: s.anim && !reduced ? 'anim' : '',
+      xp: xp, skills: skills, edu: EDU.edu, spoken: EDU.spoken, interests: EDU.interests, povFacts: EDU.facts,
+      langs: langs, cal: this._cal, repos: repos, repoCols: repoCols,
+      povState: povState, chain: chain, povAction: (type, arg) => this.povAction(type, arg),
+      formShown: form !== 'success', formSuccess: form === 'success', formError: form === 'error',
+      sending: form === 'sending', sendLabel: form === 'sending' ? t.sending : t.send,
+      submit: (e) => this.submitForm(e), resetForm: () => this.setState({ form: 'idle' }), reasons: reasons,
+      demoOpen: demoOpen, demoClosed: !demoOpen,
+      hideDemo: () => this.setState({ demoOpen: false }), showDemo: () => this.setState({ demoOpen: true }),
+      demoStates: demoStates, demoPov: demoPov, demoForm: demoForm, demoRepos: demoRepos,
+      playAll: () => { this.go({ phase: 'modal' }); this.later(() => this.pickWallet('MetaMask'), 700); this.scrollTo('top'); },
+      motionFull: !reduced, motionReduced: reduced,
+      setFull: () => this.setState({ reduced: false }), setReduced: () => this.setState({ reduced: true }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+# Resume website with Proof of Visit: project plan
+
+*4 December 2026*
+
+## 1. Goal
+
+A one-page resume site in English and French, aimed mainly at recruiters and secondarily at freelance clients. Connecting a wallet changes the site's personality and lets the visitor claim a free, non-transferable NFT called **Proof of Visit**.
+
+**Principles**
+- The whole resume is readable without a wallet.
+- Claiming costs the visitor nothing.
+- Connecting feels safe: the site says what it reads and what it asks the visitor to sign.
+
+## 2. Scope
+
+### Page sections, in order
+1. Header: section links, EN/FR toggle, connect button
+2. Hero: photo, name, title, short pitch, contact and LinkedIn buttons
+3. Experience
+4. Technical expertise
+5. GitHub: stats from the GitHub API
+6. Education, languages, interests
+7. Proof of Visit: explanation and claim panel
+8. Contact form
+9. Footer: LinkedIn, privacy note, wallet library notice
+
+No phone number and no public email address. Everything in the current resume can be published.
+
+### Not in the first version
+Blog, case study pages, admin back office, other NFT features.
+
+## 3. The two states
+
+| | Visitor (default) | Wallet connected |
+|---|---|---|
+| Tone | Clean, calm, editorial | Terminal, animated |
+| Background | `#F6F4EE` | `#0A0F0C` |
+| Text | `#1D241F` | `#E3F2E8` |
+| Muted text | `#5F665F` | `#84998B` |
+| Accent | `#1F6B4A` | `#4ADE80` |
+| Text on accent | `#FFFFFF` | `#07130B` |
+| Photo | Normal | Pixelated |
+| Claim panel | Invites to connect | Claim available |
+
+- Both states show the same information.
+- The transition is short (under 2 seconds) and skippable.
+- Disconnecting returns to the default state.
+- On reload with a wallet already connected, the terminal state applies without replaying the intro.
+- With "reduced motion" enabled, there is no typing or glitch animation.
+
+## 4. Technical choices
+
+| Area | Choice |
+|---|---|
+| Front end | Next.js (App Router), TypeScript |
+| Languages | `next-intl`, routes `/en` and `/fr` |
+| Wallets | Reown AppKit 2.x with its wagmi adapter, wagmi 3, viem |
+| Chains | Chiliz Chain (88888) and Base (8453) |
+| Testnets | Spicy (88882) and Base Sepolia (84532) |
+| Contracts | Solidity, Foundry, OpenZeppelin |
+| Rate limit storage | External store such as Redis |
+| Contact form | Server route and an email provider |
+| Hosting | To be decided; must run server code |
+
+**Why AppKit:** RainbowKit 2.2.11 requires wagmi 2. `@reown/appkit-adapter-wagmi` 2.0.0, published 16 November 2026, accepts wagmi 3. Reown's docs still described wagmi 3 support as beta when checked, so test it early (step 3).
+
+- A Reown project ID is required.
+- wagmi 3 treats connector SDKs as optional peer dependencies: install `@wagmi/connectors` and what the adapter asks for. It also needs a recent viem (2.55.13 or later).
+- **Licence:** Reown Community License, not open source in the usual sense. A commercial licence is required above 500 monthly active users or 2.5 million monthly RPC calls. It also requires the notice "Portions © 2025 Reown, Inc. All Rights Reserved", a copy of the licence and Reown branding. Read it before launch.
+- **Fallback:** a custom connect modal built on wagmi 3 hooks, with browser wallets only or with WalletConnect for mobile. WalletConnect has a similar licence with the same thresholds.
+
+## 5. Smart contract: `ProofOfVisit`
+
+- ERC-721, non-transferable, following ERC-5192 (`locked` returns `true`).
+- Transfers and approvals have no effect on ownership: any transfer reverts.
+- One token per wallet **per chain**. A visitor can claim once on Chiliz and once on Base.
+- No supply limit.
+- Same image and metadata for everyone, pinned on IPFS.
+- Only an address with the minter role can mint. A separate admin address manages roles.
+- Same source deployed on both chains; set the Solidity `evm_version` to what each chain supports.
+- Foundry tests: single claim, blocked transfer, unauthorised mint, interface support.
+
+## 6. Gasless claim
+
+1. The visitor connects and picks Chiliz or Base.
+2. The wallet switches to that chain if needed.
+3. The server issues a single-use nonce.
+4. The visitor signs an EIP-712 message: wallet, nonce, deadline, with chain ID and contract in the domain.
+5. The server checks the signature (viem `verifyTypedData` on a public client, to cover smart wallets), the nonce, the deadline, the rate limits and whether the wallet already holds the token.
+6. The relayer wallet sends the mint transaction and pays the gas.
+7. The page shows pending, then success with a link to the explorer.
+
+### Abuse protection (starting values, to adjust)
+- 3 claim requests per IP per hour
+- 1 pending claim per wallet and chain
+- 100 mints per chain per day
+- A bot check such as Cloudflare Turnstile before signing
+- Relayer wallet holds a small balance and only the minter role
+- Alert when the balance is low
+- Relayer transactions are queued to avoid nonce collisions
+
+### States to handle
+Not connected, wrong network, ready, waiting for signature, signature rejected, minting, claimed, already claimed, rate limited, daily cap reached, error.
+
+## 7. GitHub section
+
+Account: [FritzDev](https://github.com/FritzDev). On 4 December 2026 the profile page showed two public repositories: `PepperFighter` (Solidity) and `etoile-gym` (TypeScript). The resume site and the `ProofOfVisit` contract will be public too, and one or two more repositories will follow.
+
+- List public repositories automatically (forks excluded), with a small config to hide or order them, so new ones appear without a code change.
+- Design for 2 to 6 repositories.
+- Fetched on the server with a read-only token, never from the browser.
+- Cached and refreshed every few hours.
+- Candidate content: public repositories, main languages, contribution calendar (GraphQL API), pinned projects.
+- Fallback if GitHub is unavailable: hide the numbers, keep the profile link.
+- Private work does not appear as repositories. Check that the public profile shows enough before building this section.
+
+### Rules for the public code
+- No secrets in the code or the git history: relayer key, GitHub token, email provider key, Redis credentials. Commit only a `.env.example`, from the first commit.
+- No phone number or personal email in the code, content files or assets, including resume source files.
+- Keep the contact form's destination address in an environment variable.
+- Restrict the Reown project ID to the site's domains.
+- Assume rate limit logic is readable by anyone: every check is enforced on the server and in the contract.
+- Add a README with the architecture, setup steps and deployed contract addresses.
+- Turn on GitHub secret scanning and push protection.
+
+## 8. Contact form and privacy
+
+- Fields: name, email, reason (job, freelance, other), message.
+- Server-side validation, honeypot field, rate limit.
+- Privacy note covering form data, wallet addresses and IP-based rate limiting.
+- Check whether a French legal notice is required, especially if the site promotes freelance work.
+
+## 9. Steps
+
+| Step | Work | Done when |
+|---|---|---|
+| 1 | Design prototype in Claude Design | Both states approved, desktop and mobile |
+| 2 | Next.js site with content and EN/FR | Resume complete in both languages |
+| 3 | AppKit and state switch | Connect and disconnect work on mobile and desktop |
+| 4 | Contract and tests, testnet deployment | Tests pass, deployed on Spicy and Base Sepolia |
+| 5 | Claim API and relayer | Full claim works on both testnets |
+| 6 | GitHub section and contact form | Real data shown, message received |
+| 7 | Mainnet and launch | Contracts verified, relayer funded, domain live |
+
+## 10. Decisions and open items
+
+### Decided (4 December 2026)
+- [x] One repository, `FritzDev/web3-resume`, with `web/` and `contracts/`. Public from the first commit.
+- [x] Hosting: Vercel. Rate limits and nonces: Upstash Redis. Domain still to choose.
+- [x] No "preview terminal mode" button: terminal mode only after a real wallet connection.
+- [x] Work is split into GitHub issues by milestone (steps 2 to 7) and run with fritz-factory. Manual tasks carry the `agent:skip` label.
+
+### Still open
+- [ ] Domain
+- [ ] Whether to count private contributions
+- [ ] Photo
+- [ ] NFT artwork
+- [ ] Confirm one claim per wallet per chain, not one in total
+- [ ] Target launch date

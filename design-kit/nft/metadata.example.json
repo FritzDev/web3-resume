@@ -1,0 +1,11 @@
+{
+  "_note": "Example ERC-721 metadata. Same metadata for every token; host the image on IPFS or your own domain and replace the URIs.",
+  "name": "Proof of Visit — fg@resume",
+  "description": "A free, non-transferable token showing this wallet visited François Grignon's resume website. One per wallet per chain.",
+  "image": "ipfs://REPLACE_WITH_CID/pov-nft.png",
+  "external_url": "https://REPLACE_WITH_YOUR_DOMAIN",
+  "attributes": [
+    { "trait_type": "Type", "value": "Proof of Visit" },
+    { "trait_type": "Transferable", "value": "No" }
+  ]
+}

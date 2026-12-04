@@ -1,0 +1,80 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-04T11:50:00Z"
+},
+"title": "Resume website — hero & wallet transition",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1440,
+"h": 6400,
+"title": "Desktop — default (interactive)",
+"expand": "fill",
+"is_interactive": true
+},
+"Mobile.dc.html": {
+"x": 3040,
+"y": 0,
+"w": 390,
+"h": 844,
+"title": "Mobile — default (interactive)",
+"is_interactive": true
+},
+"DesktopConnected.dc.html": {
+"x": 1520,
+"y": 0,
+"w": 1440,
+"h": 6400,
+"title": "Desktop — wallet connected",
+"is_interactive": true
+},
+"MobileConnected.dc.html": {
+"x": 3510,
+"y": 0,
+"w": 390,
+"h": 844,
+"title": "Mobile — wallet connected",
+"is_interactive": true
+},
+"PovStates.dc.html": {
+"x": 3040,
+"y": 964,
+"w": 1664,
+"h": 2200,
+"title": "Proof of Visit — all claim states"
+},
+"NftArtwork.dc.html": {
+"x": 3040,
+"y": 3284,
+"w": 1000,
+"h": 1000,
+"title": "Proof of Visit — NFT artwork"
+},
+"PovCard.dc.html": {
+"x": 4120,
+"y": 3284,
+"w": 400,
+"h": 560,
+"title": "Component — claim card",
+"is_interactive": true
+}
+},
+"order": [
+"Main.dc.html",
+"DesktopConnected.dc.html",
+"Mobile.dc.html",
+"MobileConnected.dc.html",
+"PovStates.dc.html",
+"NftArtwork.dc.html",
+"PovCard.dc.html"
+],
+"notes": {},
+"designSystems": []
+}

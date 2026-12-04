@@ -1,0 +1,41 @@
+# CLAUDE.md — resume website
+
+Personal resume site for François Grignon (Backend & Blockchain Engineer). Audience: recruiters first, freelance clients second. Everything must be readable without a crypto wallet. Connecting a wallet switches the site to a terminal personality and lets the visitor claim a free, soulbound **Proof of Visit** NFT.
+
+This repository is **public**. Work comes from GitHub issues, run by fritz-factory milestone by milestone.
+
+## Layout
+- `web/` — Next.js (App Router) site, TypeScript. Created by the scaffold issue.
+- `contracts/` — Foundry project for the `ProofOfVisit` contract. Created by the Foundry issue.
+- `design-kit/` — the approved design: prototype, spec, tokens, copy, assets. Read it, don't edit it (except to fix a mistake in it, said in the PR).
+- `docs/PLAN.md` — the project plan and its decisions.
+
+## Commands
+Added by the scaffold issue (`web/`) and the Foundry issue (`contracts/`). Keep this section up to date.
+
+## Source of truth
+- Look and feel: `design-kit/prototype/index.html` (open it; use the Prototype controls panel). `design-kit/prototype/pov-states.html` shows the 11 claim states.
+- Behaviour, states, motion: `design-kit/docs/SPEC.md`. When SPEC and the prototype disagree, the prototype wins for look and feel, SPEC wins for behaviour that must become real.
+- Copy (EN/FR): `design-kit/content/*.json`. Do not invent experience, metrics, testimonials, projects or repo descriptions.
+- Tokens and styles: `design-kit/design/tokens.css`, `design-kit/design/styles.css`. Reuse the CSS variables; do not hard-code colors.
+- Scope, chains, claim flow, abuse limits: `docs/PLAN.md`.
+
+## Stack
+- Next.js (App Router), TypeScript, `next-intl` with `/en` and `/fr`.
+- Wallet: Reown AppKit 2.x + wagmi 3 + viem. Chains: Chiliz Chain (88888) and Base (8453); testnets Spicy (88882) and Base Sepolia (84532).
+- Contract: Solidity, Foundry, OpenZeppelin. Soulbound ERC-721 (ERC-5192), one per wallet per chain, minted by a relayer.
+- Hosting: Vercel. Nonces and rate limits: Upstash Redis. Bot check: Cloudflare Turnstile. Email: Resend.
+- Fonts via `next/font`: Inter, Newsreader, JetBrains Mono (latin + latin-ext).
+
+## Rules
+- Two personalities switched by `data-mode="default" | "terminal"` on the root; same content in both.
+- Wallet → terminal transition under 2 s, skippable; disconnect restores default; reload while connected applies terminal mode without replaying the intro.
+- Respect `prefers-reduced-motion` everywhere; base styles are the final state.
+- Accessibility: real buttons/links/labels, 44 px targets, 4.5:1 contrast, `lang` follows the language.
+- Keep the footer line "Portions © 2025 Reown, Inc. All Rights Reserved".
+- Every abuse check is enforced on the server and in the contract; assume the code is read by attackers.
+
+## Public code
+- **Never** commit secrets: relayer key, GitHub token, Resend key, Upstash credentials, Turnstile secret. Only `.env.example` (names, empty values) is committed.
+- **Never** put a phone number or a personal email address in code, content, assets or fixtures. The contact form's destination address lives in an environment variable.
+- Tests use generated or obviously fake values (Anvil's well-known dev keys are fine in contract tests).

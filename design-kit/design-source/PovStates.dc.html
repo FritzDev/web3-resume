@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proof of Visit — all claim states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/71b32ff6dcd12d004db4d8060737db79">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="static-gallery" style="width: 1664px; height: 2200px; box-sizing: border-box; padding: 64px; background: #ECEAE4; font-family: 'Inter', system-ui, sans-serif; color: #1D241F">
+  <h1 style="margin: 0 0 8px; font-family: 'Newsreader', Georgia, serif; font-size: 44px; font-weight: 500; letter-spacing: -0.02em">Proof of Visit — claim states</h1>
+  <p style="margin: 0 0 48px; max-width: 760px; font-size: 17px; line-height: 1.55; color: #5F665F">Every state of the claim card, shown on Base. “Not connected” uses the default look; the others only happen with a wallet connected, so they use the terminal look. Numbers and hashes are samples.</p>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 32px; align-items: start">
+    <sc-for list="{{cells}}" as="c" hint-placeholder-count="11">
+      <div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+        <p style="margin: 0; font-size: 13px; font-weight: 600; color: #3B403B">{{c.n}} · {{c.label}}</p>
+        <div style="padding: 20px; border-radius: 16px; background: {{c.bg}}">
+          <dc-import name="PovCard" state="{{c.k}}" mode="{{c.mode}}" chain="base" lang="en" hint-size="100%,480px"></dc-import>
+        </div>
+      </div>
+    </sc-for>
+    <div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+      <p style="margin: 0; font-size: 13px; font-weight: 600; color: #3B403B">12 · NFT artwork (same for everyone)</p>
+      <img src="/_blob/d2d9c1cb342dacfc945a98d9d9cf9589" alt="Proof of Visit artwork: a pixel FG monogram on a dark terminal screen" style="width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 16px">
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1664,"height":2200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = [['disconnected', 'Not connected'], ['wrong', 'Wrong network'], ['ready', 'Ready to claim'], ['signing', 'Waiting for signature'],
+      ['rejected', 'Signature rejected'], ['minting', 'Minting'], ['claimed', 'Claimed'], ['already', 'Already claimed'],
+      ['rate', 'Too many requests'], ['daily', 'Daily limit reached'], ['error', 'Generic error']];
+    return { cells: S.map((x, i) => ({ k: x[0], label: x[1], n: String(i + 1).padStart(2, '0'),
+      mode: x[0] === 'disconnected' ? 'default' : 'terminal', bg: x[0] === 'disconnected' ? '#F6F4EE' : '#0A0F0C' })) };
+  }
+}
+</script>
+</body>
+</html>
