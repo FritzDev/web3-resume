@@ -14,10 +14,9 @@ import { z } from "zod";
 
 const ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
 const PRIVATE_KEY_PATTERN = /^0x[0-9a-fA-F]{64}$/;
-const CHAIN_ID_LIST_PATTERN = /^[0-9]+(,[0-9]+)*$/;
-const RPC_URL_KEY_PREFIX = "RPC_URL_";
-/** Chain ids are positive, have no leading zeros, and survive a Number(). */
 const CHAIN_ID_PATTERN = /^[1-9][0-9]*$/;
+const CHAIN_ID_LIST_PATTERN = /^[1-9][0-9]*(,[1-9][0-9]*)*$/;
+const RPC_URL_KEY_PATTERN = /^RPC_URL_([0-9]+)$/;
 
 /** Treat an empty or whitespace-only value as "not set". */
 function unsetIfEmpty(value: unknown): unknown {
@@ -42,11 +41,11 @@ const optionalChainIds = z.preprocess(
   unsetIfEmpty,
   z
     .string()
-    .regex(CHAIN_ID_LIST_PATTERN, "must be a comma-separated list of chain ids")
+    .regex(CHAIN_ID_LIST_PATTERN, "must be a comma-separated list of positive chain ids")
     .transform((value) => value.split(",").map(Number))
     .refine(
-      (ids) => ids.every((id) => Number.isSafeInteger(id) && id > 0),
-      "must list positive chain ids",
+      (ids) => ids.every((id) => Number.isSafeInteger(id)),
+      "must list chain ids that fit in a safe integer",
     )
     .refine((ids) => new Set(ids).size === ids.length, "must not repeat a chain id")
     .optional(),
@@ -113,14 +112,16 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
 
   const rpcUrls: Record<number, string> = {};
   for (const [name, value] of Object.entries(source)) {
-    if (!name.startsWith(RPC_URL_KEY_PREFIX)) continue;
+    const match = RPC_URL_KEY_PATTERN.exec(name);
+    // Names that merely look related (RPC_URL_BASE_SEPOLIA, ...) are not chain-id keys.
+    if (match === null) continue;
 
-    const chainIdText = name.slice(RPC_URL_KEY_PREFIX.length);
+    const chainIdText = match[1] ?? "";
     const chainId = Number(chainIdText);
     if (!CHAIN_ID_PATTERN.test(chainIdText) || !Number.isSafeInteger(chainId)) {
       issues.push({
         variable: name,
-        reason: `must be ${RPC_URL_KEY_PREFIX}<positive chain id> with no leading zeros`,
+        reason: "must be RPC_URL_<positive chain id> with no leading zeros",
       });
       continue;
     }

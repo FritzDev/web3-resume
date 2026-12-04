@@ -76,6 +76,16 @@ describe("parseEnv", () => {
     expectRejection({ RPC_URL_0: "https://rpc.example.test" }, "RPC_URL_0");
   });
 
+  it("ignores RPC URL names that are not chain ids", () => {
+    expect(
+      parseEnv({
+        RPC_URL_BASE_SEPOLIA: "https://rpc.example.test",
+        RPC_URL_FOO: "https://rpc.example.test",
+        RPC_URL_: "",
+      }),
+    ).toEqual({ rpcUrls: {} });
+  });
+
   it("accepts an ipfs token URI but only an http(s) Redis URL", () => {
     expect(parseEnv({ POV_TOKEN_URI: "ipfs://bafybeigdyrzt" }).POV_TOKEN_URI).toBe(
       "ipfs://bafybeigdyrzt",
@@ -93,6 +103,10 @@ describe("parseEnv", () => {
 
   it("rejects a non-positive chain id", () => {
     expectRejection({ NEXT_PUBLIC_POV_CHAIN_IDS: "88882,0" }, "NEXT_PUBLIC_POV_CHAIN_IDS");
+  });
+
+  it("rejects a chain id with a leading zero", () => {
+    expectRejection({ NEXT_PUBLIC_POV_CHAIN_IDS: "088882" }, "NEXT_PUBLIC_POV_CHAIN_IDS");
   });
 
   it("rejects a repeated chain id", () => {
