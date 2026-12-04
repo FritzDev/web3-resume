@@ -1,0 +1,26 @@
+# fritz-factory's settings for this repository (D2). Every key is optional.
+
+# The branch new issues start from; the repository's default branch when absent.
+# base: main
+
+# The PR title (D47), which the author agent writes as its commit subject. {{id}} is the issue
+# number; the agent fills in the rest. The default is Conventional Commits with the issue as scope.
+# title: "<type>(#{{id}}): <summary>"
+
+# The branch of an issue's PR (D51). {{type}} is feat, fix, docs or chore: from GitHub's issue
+# type (Feature, Bug), else from the labels below; {{number}} is required, {{slug}} is the title.
+# branch: "{{type}}/{{number}}-{{slug}}"
+# types:
+#   feat: [enhancement, feature, type:feature]
+#   fix: [bug, type:bug]
+#   docs: [documentation, docs, type:docs]
+
+# The file of lessons learned that the agents read, and add to when a mistake is worth keeping
+# (the PR shows what they added, so you review it). This is the default; false turns it off.
+# lessons: docs/lessons-learned.md
+
+# Instructions added to an agent's prompts, inline or from a file of the repository (D33).
+# prompts:
+#   author: Run make lint before committing.
+#   reviewer: { file: docs/review-checklist.md }
+#   fixer: Keep each fix in its own commit.
