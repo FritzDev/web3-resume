@@ -1,0 +1,137 @@
+import { z } from "zod";
+
+/**
+ * Server-side environment validation.
+ *
+ * Every variable listed in `.env.example` is validated here. All of them are
+ * optional for now: a missing or empty value does not stop `dev` or `build`.
+ * Later issues tighten the variables they need (drop `.optional()`, or add a
+ * required check) as those features land.
+ *
+ * Errors only mention variable names and what is wrong. They never include a
+ * value, because this module can hold secrets.
+ */
+
+const ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const PRIVATE_KEY_PATTERN = /^0x[0-9a-fA-F]{64}$/;
+const CHAIN_ID_LIST_PATTERN = /^[0-9]+(,[0-9]+)*$/;
+const RPC_URL_KEY_PATTERN = /^RPC_URL_([0-9]+)$/;
+
+/** Treat an empty or whitespace-only value as "not set". */
+function unsetIfEmpty(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+const optionalText = z.preprocess(unsetIfEmpty, z.string().min(1).optional());
+const optionalUrl = z.preprocess(unsetIfEmpty, z.url().optional());
+const optionalEmail = z.preprocess(unsetIfEmpty, z.email().optional());
+const optionalAddress = z.preprocess(
+  unsetIfEmpty,
+  z.string().regex(ADDRESS_PATTERN, "must be a 0x-prefixed 40-hex-character address").optional(),
+);
+const optionalPrivateKey = z.preprocess(
+  unsetIfEmpty,
+  z.string().regex(PRIVATE_KEY_PATTERN, "must be a 0x-prefixed 32-byte hex private key").optional(),
+);
+const optionalChainIds = z.preprocess(
+  unsetIfEmpty,
+  z
+    .string()
+    .regex(CHAIN_ID_LIST_PATTERN, "must be a comma-separated list of chain ids")
+    .transform((value) => value.split(",").map(Number))
+    .refine(
+      (ids) => ids.every((id) => Number.isSafeInteger(id) && id > 0),
+      "must list positive chain ids",
+    )
+    .refine((ids) => new Set(ids).size === ids.length, "must not repeat a chain id")
+    .optional(),
+);
+
+export const envSchema = z.object({
+  NEXT_PUBLIC_REOWN_PROJECT_ID: optionalText,
+  NEXT_PUBLIC_POV_CHAIN_IDS: optionalChainIds,
+  POV_ADMIN: optionalAddress,
+  POV_MINTER: optionalAddress,
+  POV_TOKEN_URI: optionalUrl,
+  ETHERSCAN_API_KEY: optionalText,
+  RELAYER_PRIVATE_KEY: optionalPrivateKey,
+  UPSTASH_REDIS_REST_URL: optionalUrl,
+  UPSTASH_REDIS_REST_TOKEN: optionalText,
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalText,
+  TURNSTILE_SECRET_KEY: optionalText,
+  GITHUB_TOKEN: optionalText,
+  RESEND_API_KEY: optionalText,
+  CONTACT_FROM_EMAIL: optionalEmail,
+  CONTACT_TO_EMAIL: optionalEmail,
+});
+
+export type EnvIssue = {
+  variable: string;
+  reason: string;
+};
+
+export class EnvValidationError extends Error {
+  readonly issues: EnvIssue[];
+
+  constructor(issues: EnvIssue[]) {
+    super(`Invalid environment configuration: ${issues.map((issue) => issue.variable).join(", ")}`);
+    this.name = "EnvValidationError";
+    this.issues = issues;
+  }
+}
+
+/** Validated environment plus the RPC endpoints discovered by chain id. */
+export type ServerEnv = z.infer<typeof envSchema> & {
+  rpcUrls: Readonly<Record<number, string>>;
+};
+
+function toIssue(issue: z.ZodIssue): EnvIssue {
+  const variable = issue.path.length > 0 ? issue.path.join(".") : "environment";
+  return { variable, reason: issue.message };
+}
+
+/**
+ * Validate the environment. Pass a source to test it without touching
+ * `process.env`.
+ */
+export function parseEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
+  const input: Record<string, string | undefined> = {};
+  for (const name of Object.keys(envSchema.shape)) {
+    input[name] = source[name];
+  }
+
+  const issues: EnvIssue[] = [];
+  const parsed = envSchema.safeParse(input);
+  if (!parsed.success) {
+    issues.push(...parsed.error.issues.map(toIssue));
+  }
+
+  const rpcUrls: Record<number, string> = {};
+  for (const [name, value] of Object.entries(source)) {
+    const match = RPC_URL_KEY_PATTERN.exec(name);
+    if (match === null) continue;
+
+    const result = optionalUrl.safeParse(value);
+    if (!result.success) {
+      const [issue] = result.error.issues;
+      issues.push({ variable: name, reason: issue?.message ?? "is invalid" });
+      continue;
+    }
+    if (result.data !== undefined) {
+      rpcUrls[Number(match[1])] = result.data;
+    }
+  }
+
+  if (!parsed.success || issues.length > 0) {
+    throw new EnvValidationError(issues);
+  }
+
+  return { ...parsed.data, rpcUrls };
+}
+
+/** Validated environment, read once per call. Only use on the server. */
+export function getServerEnv(): ServerEnv {
+  return parseEnv();
+}

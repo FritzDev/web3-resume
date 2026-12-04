@@ -11,7 +11,22 @@ This repository is **public**. Work comes from GitHub issues, run by fritz-facto
 - `docs/PLAN.md` — the project plan and its decisions.
 
 ## Commands
-Added by the scaffold issue (`web/`) and the Foundry issue (`contracts/`). Keep this section up to date.
+Run from the repository root. Node 24 (`.nvmrc`) and the pnpm version pinned in `package.json` are required.
+
+| Command | What it does |
+|---|---|
+| `pnpm install` | Install the workspace dependencies |
+| `pnpm dev` | Next.js dev server for `web/` |
+| `pnpm check` | Biome format and lint check |
+| `pnpm format` | Biome, writing fixes |
+| `pnpm lint` | Biome lint only |
+| `pnpm typecheck` | Generate Next.js types, then `tsc --noEmit` |
+| `pnpm test` | Vitest unit tests |
+| `pnpm build` | Production build of `web/` |
+| `pnpm start` | Serve the production build |
+| `pnpm test:e2e` | Playwright, desktop and a 360 px phone. It builds and starts the app; install Chromium once with `pnpm -C web exec playwright install chromium` |
+
+Copy `.env.example` to `web/.env.local` (ignored) and fill only what you need. Every variable is optional for now and validated on the server by `web/src/lib/env.ts`; never print or commit a value. The Foundry commands arrive with the `contracts/` issue.
 
 ## Source of truth
 - Look and feel: `design-kit/prototype/index.html` (open it; use the Prototype controls panel). `design-kit/prototype/pov-states.html` shows the 11 claim states.
