@@ -1,0 +1,178 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { EnvValidationError, envSchema, parseEnv } from "./env";
+
+const INVALID_VALUE = "zzz";
+
+function expectRejection(
+  source: Record<string, string | undefined>,
+  variable: string,
+): EnvValidationError {
+  try {
+    parseEnv(source);
+  } catch (error) {
+    expect(error).toBeInstanceOf(EnvValidationError);
+    const rejection = error as EnvValidationError;
+    expect(rejection.issues.map((issue) => issue.variable)).toContain(variable);
+    return rejection;
+  }
+  throw new Error(`expected ${variable} to be rejected`);
+}
+
+describe("parseEnv", () => {
+  it("accepts an empty environment", () => {
+    expect(parseEnv({})).toEqual({ rpcUrls: {} });
+  });
+
+  it("treats empty and whitespace-only values as unset", () => {
+    expect(
+      parseEnv({
+        RPC_URL_88882: "   ",
+        POV_ADMIN: "",
+        UPSTASH_REDIS_REST_URL: "",
+      }),
+    ).toEqual({ rpcUrls: {} });
+  });
+
+  it("accepts a complete valid environment", () => {
+    const env = parseEnv({
+      NEXT_PUBLIC_REOWN_PROJECT_ID: "test",
+      NEXT_PUBLIC_POV_CHAIN_IDS: "88882,84532",
+      RPC_URL_88882: "https://rpc.example.test/88882",
+      RPC_URL_84532: "https://rpc.example.test/84532",
+      POV_ADMIN: `0x${"1".repeat(40)}`,
+      POV_MINTER: `0x${"2".repeat(40)}`,
+      POV_TOKEN_URI: "ipfs://bafybeigdyrzt",
+      ETHERSCAN_API_KEY: "test",
+      RELAYER_PRIVATE_KEY: `0x${"3".repeat(64)}`,
+      UPSTASH_REDIS_REST_URL: "https://redis.example.test",
+      UPSTASH_REDIS_REST_TOKEN: "test",
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "test",
+      TURNSTILE_SECRET_KEY: "test",
+      GITHUB_TOKEN: "test",
+      RESEND_API_KEY: "test",
+      CONTACT_FROM_EMAIL: "from@example.test",
+      CONTACT_TO_EMAIL: "to@example.test",
+    });
+
+    expect(env.NEXT_PUBLIC_POV_CHAIN_IDS).toEqual([88882, 84532]);
+    expect(env.rpcUrls).toEqual({
+      88882: "https://rpc.example.test/88882",
+      84532: "https://rpc.example.test/84532",
+    });
+  });
+
+  it("rejects a malformed RPC URL", () => {
+    const error = expectRejection({ RPC_URL_88882: INVALID_VALUE }, "RPC_URL_88882");
+    expect(error.message).not.toContain(INVALID_VALUE);
+  });
+
+  it("rejects a non-http RPC URL", () => {
+    expectRejection({ RPC_URL_88882: "ftp://rpc.example.test" }, "RPC_URL_88882");
+  });
+
+  it("rejects an RPC URL key with a leading zero or a zero chain id", () => {
+    expectRejection({ RPC_URL_088882: "https://rpc.example.test" }, "RPC_URL_088882");
+    expectRejection({ RPC_URL_0: "https://rpc.example.test" }, "RPC_URL_0");
+  });
+
+  it("ignores RPC URL names that are not chain ids", () => {
+    expect(
+      parseEnv({
+        RPC_URL_BASE_SEPOLIA: "https://rpc.example.test",
+        RPC_URL_FOO: "https://rpc.example.test",
+        RPC_URL_: "",
+      }),
+    ).toEqual({ rpcUrls: {} });
+  });
+
+  it("accepts an ipfs token URI but only an http(s) Redis URL", () => {
+    expect(parseEnv({ POV_TOKEN_URI: "ipfs://bafybeigdyrzt" }).POV_TOKEN_URI).toBe(
+      "ipfs://bafybeigdyrzt",
+    );
+    expectRejection({ UPSTASH_REDIS_REST_URL: "file:///etc/passwd" }, "UPSTASH_REDIS_REST_URL");
+  });
+
+  it("rejects a malformed chain id list", () => {
+    const error = expectRejection(
+      { NEXT_PUBLIC_POV_CHAIN_IDS: INVALID_VALUE },
+      "NEXT_PUBLIC_POV_CHAIN_IDS",
+    );
+    expect(error.message).not.toContain(INVALID_VALUE);
+  });
+
+  it("rejects a non-positive chain id", () => {
+    expectRejection({ NEXT_PUBLIC_POV_CHAIN_IDS: "88882,0" }, "NEXT_PUBLIC_POV_CHAIN_IDS");
+  });
+
+  it("rejects a chain id with a leading zero", () => {
+    expectRejection({ NEXT_PUBLIC_POV_CHAIN_IDS: "088882" }, "NEXT_PUBLIC_POV_CHAIN_IDS");
+  });
+
+  it("rejects a repeated chain id", () => {
+    expectRejection(
+      { NEXT_PUBLIC_POV_CHAIN_IDS: "88882,84532,88882" },
+      "NEXT_PUBLIC_POV_CHAIN_IDS",
+    );
+  });
+
+  it("rejects a malformed admin address", () => {
+    expectRejection({ POV_ADMIN: INVALID_VALUE }, "POV_ADMIN");
+  });
+
+  it("rejects a malformed minter address", () => {
+    expectRejection({ POV_MINTER: `0x${"z".repeat(40)}` }, "POV_MINTER");
+  });
+
+  it("rejects a malformed relayer private key", () => {
+    const error = expectRejection({ RELAYER_PRIVATE_KEY: INVALID_VALUE }, "RELAYER_PRIVATE_KEY");
+    expect(error.message).not.toContain(INVALID_VALUE);
+  });
+
+  it("rejects a malformed token URI", () => {
+    expectRejection({ POV_TOKEN_URI: INVALID_VALUE }, "POV_TOKEN_URI");
+  });
+
+  it("rejects a malformed Redis URL", () => {
+    expectRejection({ UPSTASH_REDIS_REST_URL: INVALID_VALUE }, "UPSTASH_REDIS_REST_URL");
+  });
+
+  it("rejects a malformed contact address", () => {
+    const error = expectRejection({ CONTACT_TO_EMAIL: INVALID_VALUE }, "CONTACT_TO_EMAIL");
+    expect(error.message).not.toContain(INVALID_VALUE);
+  });
+
+  it("reports every invalid variable without leaking a value", () => {
+    const error = expectRejection(
+      {
+        POV_ADMIN: INVALID_VALUE,
+        CONTACT_FROM_EMAIL: INVALID_VALUE,
+        RPC_URL_84532: INVALID_VALUE,
+      },
+      "POV_ADMIN",
+    );
+
+    expect(error.issues.map((issue) => issue.variable).sort()).toEqual([
+      "CONTACT_FROM_EMAIL",
+      "POV_ADMIN",
+      "RPC_URL_84532",
+    ]);
+    expect(error.message).not.toContain(INVALID_VALUE);
+    expect(JSON.stringify(error.issues)).not.toContain(INVALID_VALUE);
+  });
+
+  it("keeps every variable from .env.example in the schema", () => {
+    const example = readFileSync(new URL("../../../.env.example", import.meta.url), "utf8");
+    const names = example
+      .split("\n")
+      .map((line) => /^([A-Z0-9_]+)=/.exec(line)?.[1])
+      .filter((name): name is string => name !== undefined);
+
+    const schemaNames = new Set(Object.keys(envSchema.shape));
+    const missing = names.filter(
+      (name) => !schemaNames.has(name) && !/^RPC_URL_[0-9]+$/.test(name),
+    );
+
+    expect(missing).toEqual([]);
+  });
+});
