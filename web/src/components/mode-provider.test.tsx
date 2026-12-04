@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModeProvider, useMode } from "./mode-provider";
 
@@ -62,6 +63,47 @@ describe("ModeProvider", () => {
 
     renderProvider();
 
+    expect(document.documentElement.dataset.mode).toBe("terminal");
+    expect(screen.getByTestId("mode").textContent).toBe("terminal");
+  });
+
+  it("never flips the adopted personality back to default under StrictMode", () => {
+    document.documentElement.dataset.mode = "terminal";
+
+    // Record every write, not the settled value: two writes in one microtask would otherwise
+    // coalesce into a single MutationObserver record that hides the flash.
+    const root = document.documentElement;
+    const dataset = root.dataset;
+    const written: string[] = [];
+
+    Object.defineProperty(root, "dataset", {
+      configurable: true,
+      get: () =>
+        new Proxy(dataset, {
+          set(target, property, value) {
+            if (property === "mode") {
+              written.push(String(value));
+            }
+
+            return Reflect.set(target, property, value);
+          },
+        }),
+    });
+
+    try {
+      render(
+        <StrictMode>
+          <ModeProvider>
+            <ModeReadout />
+          </ModeProvider>
+        </StrictMode>,
+      );
+    } finally {
+      delete (root as unknown as Record<string, unknown>).dataset;
+    }
+
+    // StrictMode runs the mount effect twice: the stale default must not reach <html>.
+    expect(written).not.toContain("default");
     expect(document.documentElement.dataset.mode).toBe("terminal");
     expect(screen.getByTestId("mode").textContent).toBe("terminal");
   });

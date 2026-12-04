@@ -32,26 +32,39 @@ type ModeProviderProps = {
  */
 export function ModeProvider({ children, initialMode = "default" }: ModeProviderProps) {
   const [mode, setModeState] = useState<Mode>(initialMode);
-  const hydrated = useRef(false);
+  const mounted = useRef(false);
+  /** Personality taken from <html> on mount, until the state has caught up with it. */
+  const adopted = useRef<Mode | null>(null);
 
+  // A personality already on <html> (cookie, pre-hydration script, reload while connected)
+  // wins over the server default: adopt it instead of overwriting it.
   useEffect(() => {
-    const root = document.documentElement;
-
-    if (!hydrated.current) {
-      hydrated.current = true;
-      const current = root.dataset.mode;
-
-      // A personality already on <html> (cookie, pre-hydration script, reload while connected)
-      // wins over the server default: adopt it instead of overwriting it.
-      if (isMode(current)) {
-        if (current !== mode) {
-          setModeState(current);
-        }
-        return;
-      }
+    if (mounted.current) {
+      return;
     }
 
-    root.dataset.mode = mode;
+    mounted.current = true;
+    const existing = document.documentElement.dataset.mode;
+
+    if (isMode(existing) && existing !== initialMode) {
+      adopted.current = existing;
+      setModeState(existing);
+    }
+  }, [initialMode]);
+
+  // Keep <html> in sync with the state.
+  useEffect(() => {
+    if (adopted.current !== null) {
+      // Adoption has not reached the state yet. Writing now would flash the server default
+      // over the adopted personality: StrictMode runs this effect twice before that commit.
+      if (mode !== adopted.current) {
+        return;
+      }
+
+      adopted.current = null;
+    }
+
+    document.documentElement.dataset.mode = mode;
   }, [mode]);
 
   const setMode = useCallback((next: Mode) => {
