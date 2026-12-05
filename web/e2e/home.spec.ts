@@ -3,7 +3,9 @@ import { expect, test } from "@playwright/test";
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_PATTERN = /(?:\+?\d[\s().-]?){9,}\d/;
 
-test("renders the English hero and keeps the Reown notice in the footer", async ({ page }) => {
+test("renders the English hero and experience, and keeps the Reown notice in the footer", async ({
+  page,
+}) => {
   const response = await page.goto("/en");
 
   expect(response?.status()).toBe(200);
@@ -16,6 +18,15 @@ test("renders the English hero and keeps the Reown notice in the footer", async 
   await expect(contact).toBeVisible();
   const box = await contact.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
+
+  const section = page.locator("section#experience");
+  await expect(section.getByRole("heading", { level: 2, name: "Experience" })).toBeVisible();
+  await expect(section.locator(".xp-co")).toHaveCount(3);
+  await expect(section.locator(".xp-co h3").first()).toHaveText("Chiliz");
+  await expect(section.locator(".xp-role h4").first()).toHaveText(
+    "Blockchain Engineer, Core Protocol team",
+  );
+  await expect(section.locator(".bul li").first()).toContainText("Chiliz Chain client");
 
   await expect(page.locator("footer")).toContainText(
     "Portions © 2025 Reown, Inc. All Rights Reserved.",
@@ -38,8 +49,10 @@ test("uses the palette tokens in both personalities", async ({ page }) => {
 test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
   await page.goto("/en");
 
-  const measure = () =>
-    page.evaluate(() => {
+  // Each personality shows its own copy, so measure the elements it actually renders:
+  // the editorial hero and section number, or the terminal hero and a company name.
+  const measure = (mode: "default" | "terminal") =>
+    page.evaluate((mode) => {
       const parse = (color: string): [number, number, number] => {
         const parts = color.match(/[\d.]+/g);
         if (!parts || parts.length < 3) throw new Error(`Cannot parse ${color}`);
@@ -64,9 +77,14 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
 
       const body = getComputedStyle(document.body);
       const bodyBackground = parse(body.backgroundColor);
-      const pitch = document.querySelector(".pitch");
-      const button = document.querySelector("a.btn");
-      if (!pitch || !button) throw new Error("missing hero elements");
+      const pitchSelector = mode === "default" ? ".pitch" : ".t-pitch";
+      const buttonSelector = mode === "default" ? ".hero-default a.btn" : ".hero-terminal a.btn";
+      const accentSelector = mode === "default" ? ".sec-n" : ".xp-co h3";
+      const pitch = document.querySelector(pitchSelector);
+      const button = document.querySelector(buttonSelector);
+      const muted = document.querySelector(".xp-meta");
+      const accent = document.querySelector(accentSelector);
+      if (!pitch || !button || !muted || !accent) throw new Error("missing page elements");
 
       return {
         body: ratio(parse(body.color), bodyBackground),
@@ -75,15 +93,21 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
           parse(getComputedStyle(button).color),
           parse(getComputedStyle(button).backgroundColor),
         ),
+        muted: ratio(parse(getComputedStyle(muted).color), bodyBackground),
+        accent: ratio(parse(getComputedStyle(accent).color), bodyBackground),
       };
-    });
+    }, mode);
 
-  for (const ratio of Object.values(await measure())) {
+  await expect(page.locator(".pitch")).toBeVisible();
+  await expect(page.locator(".sec-n")).toBeVisible();
+  for (const ratio of Object.values(await measure("default"))) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
 
   await page.evaluate(() => document.documentElement.setAttribute("data-mode", "terminal"));
-  for (const ratio of Object.values(await measure())) {
+  await expect(page.locator(".t-pitch")).toBeVisible();
+  await expect(page.locator(".xp-co h3").first()).toBeVisible();
+  for (const ratio of Object.values(await measure("terminal"))) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
 });
@@ -111,7 +135,7 @@ for (const locale of ["en", "fr"]) {
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("shows the final state without a transition", async ({ page }) => {
+  test("shows the hero's final state without a transition", async ({ page }) => {
     await page.goto("/en");
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
@@ -127,5 +151,34 @@ test.describe("reduced motion", () => {
         : Number.parseFloat(duration) * 1000;
       expect(milliseconds).toBeLessThanOrEqual(0.01);
     }
+  });
+
+  test("shows the experience's final state without animating", async ({ page }) => {
+    await page.goto("/en");
+
+    await expect(page.locator("section#experience .xp-co h3").first()).toHaveText("Chiliz");
+
+    const state = await page.evaluate(() => {
+      const role = getComputedStyle(document.querySelector(".xp-role") as HTMLElement);
+      const heading = getComputedStyle(document.querySelector(".sec-h h2 .d-only") as HTMLElement);
+      const head = getComputedStyle(document.querySelector(".xp-now") as HTMLElement);
+      const rail = getComputedStyle(document.querySelector(".xp") as HTMLElement, "::after");
+
+      return {
+        roleAnimation: role.animationName,
+        headingAnimation: heading.animationName,
+        headDisplay: head.display,
+        railAnimation: rail.animationName,
+        roleOpacity: role.opacity,
+        headingTransform: heading.transform,
+      };
+    });
+
+    expect(state.roleAnimation).toBe("none");
+    expect(state.headingAnimation).toBe("none");
+    expect(state.railAnimation).toBe("none");
+    expect(state.headDisplay).toBe("none");
+    expect(state.roleOpacity).toBe("1");
+    expect(state.headingTransform).toBe("none");
   });
 });

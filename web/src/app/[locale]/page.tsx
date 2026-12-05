@@ -1,12 +1,19 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { ExperienceSection } from "@/components/experience-section";
 import { Hero, type HeroCopy } from "@/components/hero";
+import { getResumeContent } from "@/content";
+import { isLocale } from "@/i18n/locale-url";
+import { routing } from "@/i18n/routing";
 
 export default async function HomePage() {
-  const [site, hero, ui] = await Promise.all([
+  const locale = await getLocale();
+  const [site, hero, ui, experience] = await Promise.all([
     getTranslations("site"),
     getTranslations("site.hero"),
     getTranslations("ui"),
+    getTranslations("site.experience"),
   ]);
+  const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
 
   const copy: HeroCopy = {
     name: site("name"),
@@ -36,6 +43,12 @@ export default async function HomePage() {
     <>
       <main>
         <Hero copy={copy} />
+        <ExperienceSection
+          companies={content.experience}
+          number={experience("number")}
+          title={ui("h.xp")}
+          command={experience("command")}
+        />
       </main>
       <footer className="placeholder-footer">
         <p>{site("name")}</p>

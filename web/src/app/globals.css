@@ -554,6 +554,204 @@ svg {
   }
 }
 
+/* ---------- Section shell (shared by both personalities) ---------- */
+.sec {
+  padding: var(--space-9) 0;
+  border-top: 1px solid var(--color-line);
+  scroll-margin-top: var(--header-h);
+}
+
+.sec-h {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-7);
+}
+
+.sec-n {
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.sec-h h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.1;
+}
+
+[data-mode="terminal"] .sec-h h2 {
+  font-weight: var(--fw-bold);
+}
+
+.sec-h h2 .ps {
+  color: var(--color-accent);
+}
+
+/* ---------- Experience ---------- */
+.xp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  --rail-x: calc(300px + var(--space-7));
+}
+
+.xp::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 0;
+  left: var(--rail-x);
+  width: 1px;
+  background: var(--color-line);
+}
+
+.xp-now {
+  display: none;
+}
+
+.xp-co {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: var(--space-7);
+}
+
+.xp-co h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+}
+
+[data-mode="terminal"] .xp-co h3 {
+  color: var(--color-accent);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+}
+
+.xp-meta {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.xp-roles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.xp-role {
+  position: relative;
+  padding-left: var(--space-6);
+}
+
+.xp-role::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: -6px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--color-accent);
+  border-radius: 50%;
+  background: var(--color-bg);
+}
+
+[data-mode="terminal"] .xp-role::before {
+  border-radius: 0;
+  background: var(--color-accent);
+}
+
+.xp-role h4 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  line-height: 1.35;
+}
+
+[data-mode="terminal"] .xp-role h4 {
+  font-size: var(--fs-md);
+}
+
+.xp-period {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+  font-size: var(--fs-sm);
+}
+
+.bul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bul li {
+  position: relative;
+  padding-left: 22px;
+  line-height: 1.55;
+}
+
+.bul li::before {
+  content: "";
+  position: absolute;
+  top: 0.78em;
+  left: 2px;
+  width: 10px;
+  height: 1px;
+  background: var(--color-muted);
+}
+
+[data-mode="terminal"] .bul li {
+  font-size: var(--fs-sm);
+}
+
+[data-mode="terminal"] .bul li::before {
+  content: "›";
+  top: 0;
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--color-accent);
+}
+
+@container site (max-width: 760px) {
+  .sec {
+    padding: var(--space-8) 0;
+  }
+
+  .sec-h {
+    margin-bottom: var(--space-6);
+  }
+
+  .xp {
+    --rail-x: 0px;
+    gap: var(--space-7);
+  }
+
+  .xp-co {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .xp-co > div:first-child {
+    padding-left: var(--space-5);
+  }
+
+  .xp-role {
+    padding-left: var(--space-5);
+  }
+}
+
 /* ---------- Placeholder page (404 until its own issue, footer until its own issue) ---------- */
 .placeholder {
   display: flex;
@@ -709,6 +907,190 @@ svg {
   }
 }
 
+/* ---------- Scroll-driven motion (progressive: browsers without
+   scroll timelines show the final, static layout) ---------- */
+.tcmd {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.caret-sm {
+  width: 0.5em;
+  height: 0.9em;
+  vertical-align: -0.08em;
+}
+
+@supports (animation-timeline: view()) {
+  /* The rail fills as the reader scrolls, along a line just above mid-screen. */
+  .xp {
+    view-timeline: --xp block;
+    view-timeline-inset: 45% 50%;
+  }
+
+  .xp::after {
+    content: "";
+    position: absolute;
+    top: 10px;
+    bottom: 0;
+    left: calc(var(--rail-x) - 0.5px);
+    width: 2px;
+    background: var(--color-accent);
+    transform-origin: top;
+    animation: rail-fill linear both;
+    animation-timeline: --xp;
+    animation-range: cover 0% cover 100%;
+  }
+
+  .xp-now {
+    display: block;
+    position: absolute;
+    z-index: 2;
+    left: calc(var(--rail-x) - 8px);
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--color-accent) 22%, transparent),
+      0 0 18px color-mix(in srgb, var(--color-accent) 45%, transparent);
+    animation: rail-head linear both;
+    animation-timeline: --xp;
+    animation-range: cover 0% cover 100%;
+  }
+
+  [data-mode="terminal"] .xp-now {
+    left: calc(var(--rail-x) - 6px);
+    width: 12px;
+    height: 18px;
+    border-radius: 0;
+  }
+
+  /* Role dots light up as their role crosses that line. */
+  .xp-role {
+    view-timeline: --role block;
+    view-timeline-inset: 45% 50%;
+  }
+
+  .xp-role::before {
+    background: var(--color-accent);
+    animation: dot-on linear both;
+    animation-timeline: --role;
+    animation-range: cover 0% cover 4%;
+  }
+
+  /* Company names stay put while their roles scroll past. */
+  .xp-co > div:first-child {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-6));
+    align-self: start;
+  }
+
+  /* Heading: editorial wipe, terminal command typing itself. */
+  .sec-h .d-only,
+  .sec-n {
+    animation: wipe linear both;
+    animation-timeline: view();
+    animation-range: entry 10% entry 90%;
+  }
+
+  .xp-co > div:first-child,
+  .xp-role > h4,
+  .xp-period,
+  .bul li {
+    animation: rise-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 80%;
+  }
+
+  [data-mode="terminal"] .tcmd {
+    animation: type-cmd backwards;
+    animation-timeline: view();
+    animation-range: entry 30% cover 30%;
+    animation-timing-function: steps(var(--n), end);
+  }
+
+  [data-mode="terminal"] .xp-co > div:first-child,
+  [data-mode="terminal"] .xp-role > h4,
+  [data-mode="terminal"] .xp-period,
+  [data-mode="terminal"] .bul li {
+    animation-name: print-out;
+    animation-timing-function: steps(6, end);
+    animation-range: entry 45% cover 35%;
+  }
+}
+
+@keyframes rail-fill {
+  from {
+    transform: scaleY(0);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes rail-head {
+  from {
+    top: 0%;
+  }
+
+  to {
+    top: 100%;
+  }
+}
+
+@keyframes dot-on {
+  from {
+    border-color: var(--color-line);
+    background: var(--color-bg);
+    transform: scale(0.7);
+  }
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.3;
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+
+@keyframes type-cmd {
+  from {
+    max-width: 0;
+  }
+
+  to {
+    max-width: calc(var(--n) * 1ch);
+  }
+}
+
+@keyframes print-out {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0;
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
 @keyframes blink {
   50% {
     opacity: 0;
@@ -725,6 +1107,10 @@ svg {
   transition: none !important;
 }
 
+[data-motion="reduced"] .xp-now {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -733,5 +1119,9 @@ svg {
     animation: none !important;
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat component transitions */
     transition: none !important;
+  }
+
+  .xp-now {
+    display: none;
   }
 }

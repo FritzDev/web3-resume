@@ -21,40 +21,58 @@ async function setMode(page: Page, mode: "default" | "terminal") {
   }, mode);
 }
 
-async function palette(page: Page) {
-  return page.evaluate(() => {
+async function palette(page: Page, mode: "default" | "terminal") {
+  return page.evaluate((mode) => {
+    const style = (selector: string) =>
+      getComputedStyle(document.querySelector(selector) as HTMLElement);
     const body = getComputedStyle(document.body);
-    const button = getComputedStyle(document.querySelector(".btn") as HTMLElement);
-    const title = getComputedStyle(document.querySelector(".hero h1") as HTMLElement);
-    const eyebrow = getComputedStyle(document.querySelector(".eyebrow") as HTMLElement);
+    const terminal = mode === "terminal";
+
+    // Read each value from an element the current personality shows, so a hidden variant
+    // (`.d-only`, `.hero-default`) cannot answer for it.
+    const accent = style(terminal ? ".xp-co h3" : ".sec-n");
+    const title = style(terminal ? ".hero .t-name" : ".hero-default h1");
+    const button = style(terminal ? ".hero-terminal .btn" : ".hero-default .btn");
+    const mono = style(terminal ? ".sec-h h2 .ps" : ".sec-n");
+    const company = style(".xp-co h3");
 
     return {
       background: body.backgroundColor,
       text: body.color,
-      accent: eyebrow.color,
+      accent: accent.color,
+      sectionNumber: style(".sec-n").color,
       buttonRadius: button.borderRadius,
       displayFont: title.fontFamily.toLowerCase(),
       bodyFont: body.fontFamily.toLowerCase(),
+      monoFont: mono.fontFamily.toLowerCase(),
+      companyColor: company.color,
+      companySize: Number.parseFloat(company.fontSize),
     };
-  });
+  }, mode);
 }
 
 test("default personality uses the editorial palette, fonts and corners", async ({ page }) => {
   await page.goto("/");
-  const styles = await palette(page);
+  await expect(page.locator(".hero-default h1")).toBeVisible();
+  await expect(page.locator(".sec-n")).toBeVisible();
+  const styles = await palette(page, "default");
 
   expect(styles.background).toBe(PALETTE.default.background);
   expect(styles.text).toBe(PALETTE.default.text);
   expect(styles.accent).toBe(PALETTE.default.accent);
+  expect(styles.sectionNumber).toBe(PALETTE.default.accent);
   expect(styles.buttonRadius).toBe("999px");
   expect(styles.displayFont).toContain("newsreader");
   expect(styles.bodyFont).toContain("inter");
+  expect(styles.monoFont).toContain("jetbrains");
 });
 
-test("terminal personality switches palette, fonts and corners", async ({ page }) => {
+test("terminal personality switches palette, fonts and dot shapes", async ({ page }) => {
   await page.goto("/");
   await setMode(page, "terminal");
-  const styles = await palette(page);
+  await expect(page.locator(".hero .t-name")).toBeVisible();
+  await expect(page.locator(".xp-co h3").first()).toBeVisible();
+  const styles = await palette(page, "terminal");
 
   expect(styles.background).toBe(PALETTE.terminal.background);
   expect(styles.text).toBe(PALETTE.terminal.text);
@@ -62,6 +80,10 @@ test("terminal personality switches palette, fonts and corners", async ({ page }
   expect(styles.buttonRadius).toBe("3px");
   expect(styles.displayFont).toContain("jetbrains");
   expect(styles.bodyFont).toContain("jetbrains");
+  expect(styles.monoFont).toContain("jetbrains");
+
+  // Terminal company names use the accent and the smaller --fs-lg step.
+  expect(styles.companyColor).toBe(PALETTE.terminal.accent);
 
   const scanlines = await page.evaluate(
     () => getComputedStyle(document.body, "::after").backgroundImage,
@@ -75,6 +97,20 @@ test("terminal personality switches palette, fonts and corners", async ({ page }
   });
   expect(terminalName.family).toContain("jetbrains");
   expect(terminalName.weight).toBe("700");
+
+  const dotRadius = await page.evaluate(
+    () =>
+      getComputedStyle(document.querySelector(".xp-role") as HTMLElement, "::before").borderRadius,
+  );
+  expect(dotRadius).toBe("0px");
+
+  await setMode(page, "default");
+  const editorial = await page.evaluate(() =>
+    Number.parseFloat(
+      getComputedStyle(document.querySelector("#experience .xp-co h3") as HTMLElement).fontSize,
+    ),
+  );
+  expect(styles.companySize).toBeLessThan(editorial);
 });
 
 test("the dev-only personality toggle is absent from a production build", async ({ page }) => {
@@ -96,6 +132,7 @@ test("French accents resolve in the three self-hosted families", async ({ page }
 
     const families = {
       display: familyOf(".hero h1"),
+      sectionHeading: familyOf(".sec-h h2"),
       body: familyOf("body"),
       // The terminal layout is in the DOM in default mode and `.t-name` sets --font-mono,
       // so the mono family resolves without switching personality.
@@ -114,7 +151,7 @@ test("French accents resolve in the three self-hosted families", async ({ page }
   // Without the cascade fix `.t-name` lost to `.hero h1` and this read Newsreader.
   expect(loaded.families.mono.toLowerCase()).toContain("jetbrains");
 
-  for (const key of ["display", "body", "mono"]) {
+  for (const key of ["display", "sectionHeading", "body", "mono"]) {
     expect(loaded.families[key as keyof typeof loaded.families]).not.toBe("");
     expect(loaded.counts[key]).toBeGreaterThan(0);
   }
@@ -129,12 +166,22 @@ test("reduced motion shows the final state without animating", async ({ page }) 
       document.querySelector(".hero-default .photo img") as HTMLElement,
     );
     const caret = getComputedStyle(document.querySelector(".caret") as HTMLElement);
+    const entry = getComputedStyle(document.querySelector(".xp-role") as HTMLElement);
+    const head = getComputedStyle(document.querySelector(".xp-now") as HTMLElement);
+    const rail = getComputedStyle(document.querySelector(".xp") as HTMLElement, "::after");
 
     return {
       imageAnimation: image.animationName,
       imageTransform: image.transform,
       caretAnimation: caret.animationName,
       caretOpacity: caret.opacity,
+      entryAnimation: entry.animationName,
+      entryTransition: entry.transitionDuration,
+      entryOpacity: entry.opacity,
+      entryTransform: entry.transform,
+      headDisplay: head.display,
+      railAnimation: rail.animationName,
+      railTransform: rail.transform,
     };
   });
 
@@ -142,6 +189,13 @@ test("reduced motion shows the final state without animating", async ({ page }) 
   expect(state.imageTransform).toBe("none");
   expect(state.caretAnimation).toBe("none");
   expect(state.caretOpacity).toBe("1");
+  expect(state.entryAnimation).toBe("none");
+  expect(state.entryTransition).toBe("0s");
+  expect(state.entryOpacity).toBe("1");
+  expect(state.entryTransform).toBe("none");
+  expect(state.headDisplay).toBe("none");
+  expect(state.railAnimation).toBe("none");
+  expect(state.railTransform).toBe("none");
 });
 
 for (const mode of ["default", "terminal"] as const) {
@@ -204,5 +258,23 @@ test("the hero title follows the type tokens in both personalities", async ({ pa
   const terminal = await titleSize();
 
   // --fs-hero is smaller in the terminal token block; a hard-coded clamp would ignore it.
+  expect(terminal).toBeLessThan(editorial);
+});
+
+test("the section heading follows the --fs-h2 token in both personalities", async ({ page }) => {
+  await page.goto("/");
+
+  const headingSize = () =>
+    page.evaluate(() =>
+      Number.parseFloat(
+        getComputedStyle(document.querySelector(".sec-h h2") as HTMLElement).fontSize,
+      ),
+    );
+
+  const editorial = await headingSize();
+  await setMode(page, "terminal");
+  const terminal = await headingSize();
+
+  // --fs-h2 is smaller in the terminal token block; a hard-coded clamp would ignore it.
   expect(terminal).toBeLessThan(editorial);
 });
