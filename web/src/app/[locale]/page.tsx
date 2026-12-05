@@ -6,6 +6,7 @@ import { Expertise, type ExpertiseCopy } from "@/components/expertise";
 import { type GitHubCopy, GitHubSection } from "@/components/github-section";
 import { Hero, type HeroCopy } from "@/components/hero";
 import { ProofOfVisitSection } from "@/components/proof-of-visit-section";
+import { type FooterCopy, SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
 import { buildSampleGitHubSummary } from "@/content/github-sample";
@@ -172,6 +173,18 @@ export default async function HomePage() {
     },
   };
 
+  const footer: FooterCopy = {
+    name: site("name"),
+    role: ui("title"),
+    location: site("location"),
+    linkedin: hero("linkedin"),
+    newTab: ui("newTab"),
+    privacyHeading: ui("privH"),
+    privacy: ui("priv"),
+    copyright: site("copyright"),
+    legal: site("legal"),
+  };
+
   return (
     <>
       <SiteHeader nav={content.nav} />
@@ -198,10 +211,7 @@ export default async function HomePage() {
         />
         <Contact copy={contactCopy} />
       </main>
-      <footer className="placeholder-footer">
-        <p>{site("name")}</p>
-        <p>{site("legal")}</p>
-      </footer>
+      <SiteFooter copy={footer} />
     </>
   );
 }

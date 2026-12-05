@@ -2,7 +2,8 @@
   "name": "François Grignon",
   "title": "François Grignon — Backend & Blockchain Engineer",
   "description": "Personal resume site of François Grignon, Backend & Blockchain Engineer. Under construction.",
-  "legal": "Portions © 2025 Reown, Inc. All Rights Reserved.",
+  "legal": "Portions © 2025 Reown, Inc. All Rights Reserved",
+  "copyright": "© 2026 François Grignon",
   "header": {
     "prompt": "fg@resume",
     "promptSuffix": ":~$",

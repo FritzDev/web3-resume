@@ -67,6 +67,8 @@ const optionalChainIds = z.preprocess(
 );
 
 export const envSchema = z.object({
+  /** Public origin of the site: canonical links, sitemap.xml and robots.txt. */
+  SITE_URL: optionalHttpUrl,
   NEXT_PUBLIC_REOWN_PROJECT_ID: optionalText,
   NEXT_PUBLIC_POV_CHAIN_IDS: optionalChainIds,
   POV_ADMIN: optionalAddress,
@@ -174,4 +176,16 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
 /** Validated environment, read once per call. Only use on the server. */
 export function getServerEnv(): ServerEnv {
   return parseEnv();
+}
+
+/** Local fallback so a dev build has absolute URLs before SITE_URL is set. */
+export const DEFAULT_SITE_URL = "http://localhost:3000";
+
+/**
+ * The public origin used by canonical links, the sitemap and robots.txt. Reads
+ * `SITE_URL` through the same validation as every other variable, so a typo
+ * fails the build instead of shipping a broken canonical link.
+ */
+export function getSiteUrl(source: Record<string, string | undefined> = process.env): URL {
+  return new URL(parseEnv(source).SITE_URL ?? DEFAULT_SITE_URL);
 }

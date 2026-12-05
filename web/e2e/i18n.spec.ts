@@ -55,7 +55,7 @@ test("serves the French hero and experience at /fr", async ({ page }) => {
     "Ingénieur Blockchain, équipe Core Protocol",
   );
   await expect(page.locator("footer")).toContainText(
-    "Portions © 2025 Reown, Inc. All Rights Reserved.",
+    "Portions © 2025 Reown, Inc. All Rights Reserved",
   );
 });
 

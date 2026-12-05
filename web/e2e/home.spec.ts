@@ -30,7 +30,7 @@ test("renders the English hero and experience, and keeps the Reown notice in the
   await expect(section.locator(".bul li").first()).toContainText("Chiliz Chain client");
 
   await expect(page.locator("footer")).toContainText(
-    "Portions © 2025 Reown, Inc. All Rights Reserved.",
+    "Portions © 2025 Reown, Inc. All Rights Reserved",
   );
 });
 

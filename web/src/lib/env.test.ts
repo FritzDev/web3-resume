@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EnvValidationError, envSchema, parseEnv, parsePovStatesPageFlag } from "./env";
+import {
+  DEFAULT_SITE_URL,
+  EnvValidationError,
+  envSchema,
+  getSiteUrl,
+  parseEnv,
+  parsePovStatesPageFlag,
+} from "./env";
 
 const INVALID_VALUE = "zzz";
 
@@ -175,6 +182,16 @@ describe("parseEnv", () => {
   it("rejects a malformed contact address", () => {
     const error = expectRejection({ CONTACT_TO_EMAIL: INVALID_VALUE }, "CONTACT_TO_EMAIL");
     expect(error.message).not.toContain(INVALID_VALUE);
+  });
+
+  it("reads SITE_URL for absolute links and falls back to localhost", () => {
+    expect(getSiteUrl({ SITE_URL: "https://resume.test" }).origin).toBe("https://resume.test");
+    expect(getSiteUrl({}).toString()).toBe(`${DEFAULT_SITE_URL}/`);
+  });
+
+  it("rejects a SITE_URL that is not an http(s) URL", () => {
+    expectRejection({ SITE_URL: INVALID_VALUE }, "SITE_URL");
+    expectRejection({ SITE_URL: "ftp://resume.test" }, "SITE_URL");
   });
 
   it("reports every invalid variable without leaking a value", () => {
