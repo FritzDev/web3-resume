@@ -1,20 +1,37 @@
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { Education, type EducationCopy } from "@/components/education";
 import { ExperienceSection } from "@/components/experience-section";
+import { Expertise, type ExpertiseCopy } from "@/components/expertise";
 import { Hero, type HeroCopy } from "@/components/hero";
 import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
+import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
-import { routing } from "@/i18n/routing";
+
+/** Build the terminal heading command from the kit's navigation, never a literal path. */
+function sectionCommand(content: ResumeContent, href: string): string {
+  const item = content.nav.find((navItem) => navItem.href === href);
+
+  if (item === undefined) {
+    throw new Error(`No navigation entry for ${href}`);
+  }
+
+  return `cd ~/${item.terminalPath.replace(/^\.\//, "")}`;
+}
 
 export default async function HomePage() {
   const locale = await getLocale();
+  if (!isLocale(locale)) {
+    notFound();
+  }
   const [site, hero, ui, experience] = await Promise.all([
     getTranslations("site"),
     getTranslations("site.hero"),
     getTranslations("ui"),
     getTranslations("site.experience"),
   ]);
-  const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
+  const content = getResumeContent(locale);
 
   const copy: HeroCopy = {
     name: site("name"),
@@ -40,6 +57,33 @@ export default async function HomePage() {
     },
   };
 
+  const expertise: ExpertiseCopy = {
+    heading: {
+      id: "h-expertise",
+      number: "02",
+      title: ui("h.sk"),
+      command: sectionCommand(content, "#expertise"),
+    },
+    groups: content.expertise,
+  };
+
+  const education: EducationCopy = {
+    heading: {
+      id: "h-education",
+      number: "04",
+      title: ui("h.ed"),
+      command: sectionCommand(content, "#education"),
+    },
+    labels: {
+      education: ui("eduH"),
+      languages: ui("langH"),
+      interests: ui("intH"),
+    },
+    education: content.education,
+    languages: content.languages,
+    interests: content.interests,
+  };
+
   return (
     <>
       <SiteHeader nav={content.nav} />
@@ -51,6 +95,8 @@ export default async function HomePage() {
           title={ui("h.xp")}
           command={experience("command")}
         />
+        <Expertise {...expertise} />
+        <Education {...education} />
       </main>
       <footer className="placeholder-footer">
         <p>{site("name")}</p>

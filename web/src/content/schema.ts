@@ -64,4 +64,5 @@ export const resumeContentSchema = z.object({
 export type ResumeContent = z.infer<typeof resumeContentSchema>;
 export type NavItem = z.infer<typeof navItemSchema>;
 export type ExpertiseGroup = z.infer<typeof expertiseGroupSchema>;
+export type Pair = z.infer<typeof pairSchema>;
 export type ContactReason = z.infer<typeof resumeContentSchema>["contactReasons"][number];
