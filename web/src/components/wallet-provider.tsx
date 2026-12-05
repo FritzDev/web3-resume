@@ -14,18 +14,25 @@ import {
 } from "react";
 import type { RegisteredChain } from "@/lib/chains";
 import type { Mode } from "@/lib/mode";
-import type { WalletModal } from "@/lib/wallet/types";
+import type { WalletAccount, WalletModal } from "@/lib/wallet/types";
 
-type WalletContextValue = {
+export type WalletContextValue = {
   /** Opens the AppKit modal, or `null` while the wallet is unavailable. */
   open: (() => void) | null;
   /** Why the connect buttons are disabled, for their `title`. */
   reason: string | null;
+  /** The connected wallet, or `null`. Plain data: no wagmi hook reaches the header. */
+  account: WalletAccount | null;
 };
 
-const WalletContext = createContext<WalletContextValue>({
+/**
+ * Exported so a development story can render the header with a connected
+ * account without a wallet. Production code reads it through `useWallet`.
+ */
+export const WalletContext = createContext<WalletContextValue>({
   open: null,
   reason: "Wallet connection is unavailable.",
+  account: null,
 });
 
 /** The connect buttons read this; outside a provider they stay disabled. */
@@ -93,6 +100,7 @@ export function WalletProvider({
 }: WalletProviderProps) {
   const [mounted, setMounted] = useState(false);
   const [modal, setModal] = useState<WalletModal | null>(null);
+  const [account, setAccount] = useState<WalletAccount | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -111,8 +119,29 @@ export function WalletProvider({
     setModal(next);
   }, []);
 
+  /**
+   * The runtime reports a fresh account object on every relevant change; keep
+   * the previous one when nothing visible changed so the header does not churn.
+   */
+  const handleAccount = useCallback((next: WalletAccount | null) => {
+    setAccount((current) => {
+      if (current === next || current === null || next === null) {
+        return current === next ? current : next;
+      }
+
+      const unchanged =
+        current.address === next.address &&
+        current.chainId === next.chainId &&
+        current.chainName === next.chainName;
+
+      return unchanged ? current : next;
+    });
+  }, []);
+
   const handleError = useCallback(() => {
     setFailed(true);
+    // A torn-down runtime cannot disconnect; fall back to the disabled connect pair.
+    setAccount(null);
   }, []);
 
   const open = useMemo<(() => void) | null>(() => {
@@ -134,7 +163,10 @@ export function WalletProvider({
         ? "Wallet connection could not load. The resume works without it."
         : "Wallet connection is starting.";
 
-  const value = useMemo<WalletContextValue>(() => ({ open, reason }), [open, reason]);
+  const value = useMemo<WalletContextValue>(
+    () => ({ open, reason, account }),
+    [open, reason, account],
+  );
   const canStart = projectId !== null && !failed;
 
   return (
@@ -153,6 +185,7 @@ export function WalletProvider({
               appDescription={appDescription}
               e2eMockWallet={e2eMockWallet}
               onReady={handleReady}
+              onAccount={handleAccount}
             />
           </Suspense>
         </WalletRuntimeBoundary>

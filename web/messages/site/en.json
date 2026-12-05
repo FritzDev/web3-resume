@@ -9,7 +9,8 @@
   "header": {
     "prompt": "fg@resume",
     "promptSuffix": ":~$",
-    "terminalLanguage": "--lang"
+    "terminalLanguage": "--lang",
+    "copied": "Address copied"
   },
   "location": "France",
   "hero": {

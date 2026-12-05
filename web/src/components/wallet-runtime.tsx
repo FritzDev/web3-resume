@@ -2,14 +2,14 @@
 
 import { type AppKitOptions, createAppKit, useAppKitTheme } from "@reown/appkit/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Chain } from "viem";
-import { cookieToInitialState, WagmiProvider } from "wagmi";
+import { cookieToInitialState, useConnection, useDisconnect, WagmiProvider } from "wagmi";
 import { useMode } from "@/components/mode-provider";
 import { WalletModeSync } from "@/components/wallet-mode-sync";
-import { toViemChain } from "@/lib/chains";
+import { type RegisteredChain, toViemChain } from "@/lib/chains";
 import { createWalletAdapter } from "@/lib/wallet/config";
-import type { WalletModal, WalletRuntimeProps } from "@/lib/wallet/types";
+import type { WalletAccount, WalletModal, WalletRuntimeProps } from "@/lib/wallet/types";
 
 /** The Playwright-only module, loaded on demand so it stays out of the wallet chunk. */
 type E2EWalletModule = typeof import("@/lib/wallet/testing");
@@ -61,6 +61,37 @@ function WalletThemeSync() {
   return null;
 }
 
+/**
+ * Publishes the connected account to `WalletProvider`, with the chain name from
+ * the registry. The header consumes plain data, so it never imports wagmi.
+ */
+function WalletAccountSync({
+  chains,
+  onAccount,
+}: {
+  chains: readonly [RegisteredChain, ...RegisteredChain[]];
+  onAccount: (account: WalletAccount | null) => void;
+}) {
+  const { address, chainId, chain } = useConnection();
+  const { mutate: disconnect } = useDisconnect();
+  const end = useCallback(() => disconnect(undefined), [disconnect]);
+  const chainName =
+    chainId === undefined
+      ? undefined
+      : (chains.find((entry) => entry.id === chainId)?.name ?? chain?.name);
+
+  useEffect(() => {
+    if (address === undefined || chainId === undefined || chainName === undefined) {
+      onAccount(null);
+      return;
+    }
+
+    onAccount({ address, chainId, chainName, disconnect: end });
+  }, [address, chainId, chainName, end, onAccount]);
+
+  return null;
+}
+
 type RuntimeInstance = {
   adapter: ReturnType<typeof createWalletAdapter>;
   modal: WalletModal;
@@ -82,6 +113,7 @@ function WalletRuntimeInstance({
   appDescription,
   e2eWallet,
   onReady,
+  onAccount,
 }: WalletRuntimeProps & { e2eWallet: E2EWalletModule | null }) {
   const [queryClient] = useState(() => new QueryClient());
   const runtime = useRef<RuntimeInstance | null>(null);
@@ -175,6 +207,7 @@ function WalletRuntimeInstance({
     <WagmiProvider config={adapter.wagmiConfig} initialState={initialState}>
       <QueryClientProvider client={queryClient}>
         <WalletModeSync initialMode={initialMode} />
+        <WalletAccountSync chains={chains} onAccount={onAccount} />
         <WalletThemeSync />
       </QueryClientProvider>
     </WagmiProvider>

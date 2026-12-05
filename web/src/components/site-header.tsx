@@ -2,8 +2,10 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AccountChip, AccountPanel } from "@/components/account-chip";
 import { ConnectButton } from "@/components/connect-button";
 import { useActiveSection } from "@/components/use-active-section";
+import { useWallet } from "@/components/wallet-provider";
 import type { NavItem } from "@/content/schema";
 import { sectionTarget } from "@/i18n/locale-url";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -31,6 +33,8 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
   const locale = useLocale();
   const pathname = usePathname() ?? "/";
   const router = useRouter();
+  const wallet = useWallet();
+  const account = wallet.account;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -160,12 +164,18 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
               <LocaleButtons current={locale} onSwitch={switchLocale} />
             </fieldset>
 
-            {/* Wallet slot: both buttons open AppKit's modal; the read-only note
-                stays until a connected account chip replaces the pair. */}
+            {/* Wallet slot: the connect pair while disconnected, the account chip
+                once a wallet is connected. The read-only note stays with the pair. */}
             <div className="connect">
-              <p className="connect-note only-desk">{t("connectNote")}</p>
-              <ConnectButton className="only-desk" />
-              <ConnectButton compact className="only-mob" />
+              {account === null ? (
+                <>
+                  <p className="connect-note only-desk">{t("connectNote")}</p>
+                  <ConnectButton className="only-desk" />
+                  <ConnectButton compact className="only-mob" />
+                </>
+              ) : (
+                <AccountChip account={account} />
+              )}
             </div>
 
             <button
@@ -228,10 +238,23 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
               </fieldset>
             </div>
 
-            <div className="sheet-connect only-mob">
-              <ConnectButton block onBeforeOpen={closeSheet} />
-              <p className="connect-note">{t("connectNote")}</p>
-            </div>
+            {account === null ? (
+              <div className="sheet-connect only-mob">
+                <ConnectButton block onBeforeOpen={closeSheet} />
+                <p className="connect-note">{t("connectNote")}</p>
+              </div>
+            ) : (
+              <div className="sheet-account only-mob">
+                <h2 className="sr-only">{t("accountMenu")}</h2>
+                <AccountPanel
+                  account={account}
+                  onDisconnect={() => {
+                    closeSheet();
+                    account.disconnect();
+                  }}
+                />
+              </div>
+            )}
           </div>
         ) : null}
       </div>
