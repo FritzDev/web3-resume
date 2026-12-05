@@ -7,11 +7,18 @@ import en from "../../messages/en.json";
 import siteEn from "../../messages/site/en.json";
 import { SiteHeader } from "./site-header";
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+const { push, activeSection } = vi.hoisted(() => ({
+  push: vi.fn(),
+  activeSection: { current: null as string | null },
+}));
 
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ push }),
+}));
+
+vi.mock("@/components/use-active-section", () => ({
+  useActiveSection: () => activeSection.current,
 }));
 
 const NAV: NavItem[] = en.nav;
@@ -25,7 +32,7 @@ function renderHeader() {
 }
 
 function sheet() {
-  return screen.getByRole("dialog", { name: "Sections" });
+  return screen.getByRole("dialog", { name: "Menu" });
 }
 
 function openMenu() {
@@ -35,6 +42,8 @@ function openMenu() {
 
 beforeEach(() => {
   push.mockReset();
+  activeSection.current = null;
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });
   window.history.replaceState({}, "", "/en");
 });
 
@@ -73,19 +82,31 @@ describe("SiteHeader", () => {
     expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
   });
 
-  it("keeps the current section anchor when the language changes", () => {
+  it("keeps the section being read when the language changes", () => {
+    activeSection.current = "github";
+    renderHeader();
+    window.history.replaceState({}, "", "/en");
+
+    const group = screen.getByRole("group", { name: "Language" });
+    fireEvent.click(within(group).getByRole("button", { name: "FR" }));
+
+    expect(push).toHaveBeenCalledWith("#github", { locale: "fr" });
+  });
+
+  it("does not jump to a stale anchor when no section is under the line", () => {
     renderHeader();
     window.history.replaceState({}, "", "/en#contact");
 
     const group = screen.getByRole("group", { name: "Language" });
     fireEvent.click(within(group).getByRole("button", { name: "FR" }));
 
-    expect(push).toHaveBeenCalledWith("#contact", { locale: "fr" });
+    expect(push).toHaveBeenCalledWith("/", { locale: "fr" });
   });
 
   it("closes the sheet and restores focus when a language is chosen there", () => {
+    activeSection.current = "contact";
     renderHeader();
-    window.history.replaceState({}, "", "/en#contact");
+    window.history.replaceState({}, "", "/en");
     const dialog = openMenu();
 
     fireEvent.click(
@@ -146,13 +167,35 @@ describe("SiteHeader", () => {
     expect(document.activeElement).toBe(menuButton);
   });
 
-  it("closes the sheet after a section link is chosen", () => {
+  it("closes the sheet after a section link is chosen without stealing focus back", () => {
     renderHeader();
     const dialog = openMenu();
 
     fireEvent.click(dialog.querySelector('a[href="#experience"]') as HTMLAnchorElement);
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Menu" }));
+  });
+
+  it("closes the sheet when the layout grows past the menu breakpoint", () => {
+    renderHeader();
+    openMenu();
+
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1400,
+    });
+    fireEvent(window, new Event("resize"));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("names the dialog and its navigation differently", () => {
+    renderHeader();
+    const dialog = openMenu();
+
+    expect(dialog.getAttribute("aria-label")).toBe("Menu");
+    expect(within(dialog).getByRole("navigation", { name: "Sections" })).toBeTruthy();
   });
 });

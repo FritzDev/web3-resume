@@ -389,15 +389,22 @@ fieldset.lang {
   display: none;
 }
 
+/* The kit keeps these two gates `!important`: rows such as `.sheet-row` set
+   their own display at the same specificity, so plain rules would leak them
+   into the tablet range where both the header toggle and the sheet are live. */
 .only-mob {
-  display: none;
+  /* biome-ignore lint/complexity/noImportantStyles: must beat `.sheet-row`/`.sheet-connect` display */
+  display: none !important;
 }
 
 .sheet {
   display: flex;
+  max-height: calc(100dvh - var(--header-h));
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-3) 0 var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px solid var(--color-line);
   animation: drop var(--dur-fast) var(--ease) both;
 }
@@ -1074,11 +1081,18 @@ section[id] {
   }
 
   .only-desk {
-    display: none;
+    /* biome-ignore lint/complexity/noImportantStyles: keeps the kit's gate over component display rules */
+    display: none !important;
   }
 
   .only-mob {
-    display: inline-flex;
+    /* biome-ignore lint/complexity/noImportantStyles: must beat the base `.only-mob` gate */
+    display: inline-flex !important;
+  }
+
+  /* The phone bar is 64 px tall (see `.hdr-in` above). */
+  .sheet {
+    max-height: calc(100dvh - 64px);
   }
 
   .brand {

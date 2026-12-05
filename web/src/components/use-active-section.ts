@@ -25,7 +25,11 @@ export function useActiveSection(ids: readonly string[]): string | null {
         }
       }
 
-      setActive(activeSectionId(positions, line));
+      // One pixel of slack: fractional scroll positions at the bottom.
+      const atBottom =
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+
+      setActive(activeSectionId(positions, line, atBottom));
     };
 
     const schedule = () => {

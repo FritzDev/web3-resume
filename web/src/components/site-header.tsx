@@ -13,6 +13,9 @@ import { sectionIdFromHref } from "@/lib/sections";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Matches the `@container site (max-width: 1240px)` rule that shows the menu button. */
+const MENU_BREAKPOINT = 1240;
+
 type SiteHeaderProps = {
   nav: NavItem[];
 };
@@ -35,6 +38,10 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
   const ids = useMemo(() => nav.map((item) => sectionIdFromHref(item.href)), [nav]);
   const active = useActiveSection(ids);
 
+  const closeSheet = useCallback(() => {
+    setMenuOpen(false);
+  }, []);
+
   const closeMenu = useCallback(() => {
     setMenuOpen(false);
     menuButtonRef.current?.focus();
@@ -43,14 +50,35 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
   const switchLocale = useCallback(
     (next: Locale) => {
       if (next !== locale) {
-        router.push(sectionTarget(pathname, window.location.hash), { locale: next });
+        // The section being read, not the last anchor clicked: a visitor who
+        // scrolled by hand has no hash to carry over.
+        const hash = active ? `#${active}` : "";
+        router.push(sectionTarget(pathname, hash), { locale: next });
       }
       if (menuOpen) {
         closeMenu();
       }
     },
-    [locale, pathname, router, menuOpen, closeMenu],
+    [active, locale, pathname, router, menuOpen, closeMenu],
   );
+
+  // The sheet exists only in the narrow layout: close it when the container
+  // grows past the menu breakpoint, so no focus trap survives behind a hidden
+  // menu button.
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+
+    const closeWhenWide = () => {
+      if (window.innerWidth > MENU_BREAKPOINT) {
+        setMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("resize", closeWhenWide);
+    return () => window.removeEventListener("resize", closeWhenWide);
+  }, [menuOpen]);
 
   // Focus trap for the phone sheet: focus its first control, keep Tab inside,
   // close on Escape. Closing returns focus to the menu button (closeMenu).
@@ -172,7 +200,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
             className="sheet"
             role="dialog"
             aria-modal="true"
-            aria-label={t("navLabel")}
+            aria-label={t("menu")}
           >
             <nav className="sheet-nav" aria-label={t("navLabel")}>
               {nav.map((item) => (
@@ -181,7 +209,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
                   href={item.href}
                   className={linkClass(item.href)}
                   aria-current={active === sectionIdFromHref(item.href) ? "location" : undefined}
-                  onClick={closeMenu}
+                  onClick={closeSheet}
                 >
                   <span className="d-only">{item.label}</span>
                   <span className="t-only">{item.terminalPath}</span>

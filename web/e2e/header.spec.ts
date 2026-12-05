@@ -31,7 +31,7 @@ async function switchLanguage(page: Page, code: "EN" | "FR") {
 
   await page.getByRole("button", { name: "Menu" }).click();
   await page
-    .getByRole("dialog", { name: "Sections" })
+    .getByRole("dialog", { name: "Menu" })
     .getByRole("group", { name: "Language" })
     .getByRole("button", { name: code })
     .click();
@@ -55,12 +55,27 @@ test("header links to the six stable section ids", async ({ page }) => {
   ).toEqual(SECTION_IDS.map((id) => `#${id}`));
 });
 
-test("language toggle keeps the current section anchor", async ({ page }) => {
+test("language toggle keeps the section being read", async ({ page }) => {
   await page.goto("/en");
   const nav = await sectionNavigation(page);
 
+  // The sections themselves arrive in later milestone issues; stand-ins with
+  // the real ids let the toggle follow the reading position.
+  await page.evaluate((ids) => {
+    const main = document.querySelector("main");
+    for (const id of ids) {
+      const section = document.createElement("section");
+      section.id = id;
+      section.style.height = "70vh";
+      section.textContent = id;
+      main?.append(section);
+    }
+  }, SECTION_IDS);
+
   await nav.getByRole("link", { name: "Contact", exact: true }).click();
   expect(new URL(page.url()).hash).toBe("#contact");
+  // Wait for the reading line to move before switching languages.
+  await expect(page.locator('.nav a[href="#contact"]')).toHaveAttribute("aria-current", "location");
 
   await switchLanguage(page, "FR");
 
@@ -122,7 +137,7 @@ test("phone menu traps focus, closes on Escape and restores focus", async ({ pag
   const menuButton = page.getByRole("button", { name: "Menu" });
   await menuButton.click();
 
-  const dialog = page.getByRole("dialog", { name: "Sections" });
+  const dialog = page.getByRole("dialog", { name: "Menu" });
   const firstLink = dialog.locator(".sheet-nav a").first();
   const lastControl = dialog.getByRole("button", { name: "Connect wallet" });
 
@@ -139,6 +154,36 @@ test("phone menu traps focus, closes on Escape and restores focus", async ({ pag
   await expect(dialog).toHaveCount(0);
   await expect(menuButton).toBeFocused();
   await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the tablet layout keeps one language toggle with the sheet open", async ({ page }) => {
+  // Between the phone and desktop breakpoints the menu button and the header
+  // toggle are both live; the sheet must not repeat the toggle there.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto("/en");
+  await page.getByRole("button", { name: "Menu" }).click();
+
+  await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+  await expect(page.locator(".hdr .lang.only-desk")).toBeVisible();
+  await expect(page.locator(".sheet-row")).toBeHidden();
+  await expect(page.getByRole("group", { name: "Language" })).toHaveCount(1);
+});
+
+test("the phone sheet scrolls in phone landscape", async ({ page }) => {
+  test.skip(!(await isPhone(page)), "phone layout only");
+
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto("/en");
+  await page.getByRole("button", { name: "Menu" }).click();
+
+  const connect = page
+    .getByRole("dialog", { name: "Menu" })
+    .getByRole("button", { name: "Connect wallet" });
+  await connect.scrollIntoViewIfNeeded();
+
+  const box = await connect.boundingBox();
+  expect(box).not.toBeNull();
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(375);
 });
 
 test("header switches to the terminal personality from data-mode alone", async ({ page }) => {

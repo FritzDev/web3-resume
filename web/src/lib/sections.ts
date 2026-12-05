@@ -11,12 +11,19 @@ export function sectionIdFromHref(href: string): string {
 
 /**
  * The section that owns the reading line: the last one whose top is above it.
- * Sections are passed in page order, so the loop needs no sorting.
+ * Sections are passed in page order, so the loop needs no sorting. At the page
+ * bottom the last sections never reach the line, so `atBottom` hands them the
+ * highlight instead of leaving a stale section marked.
  */
 export function activeSectionId(
   positions: readonly SectionPosition[],
   line: number,
+  atBottom = false,
 ): string | null {
+  if (atBottom) {
+    return positions.at(-1)?.id ?? null;
+  }
+
   let active: string | null = null;
 
   for (const section of positions) {

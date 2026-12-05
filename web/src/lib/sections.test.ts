@@ -36,6 +36,12 @@ describe("activeSectionId", () => {
     expect(activeSectionId(POSITIONS, 5000)).toBe("contact");
   });
 
+  it("highlights the last section at the page bottom, below the reading line", () => {
+    expect(activeSectionId(POSITIONS, 268)).toBe("github");
+    expect(activeSectionId(POSITIONS, 268, true)).toBe("contact");
+    expect(activeSectionId([], 268, true)).toBeNull();
+  });
+
   it("ignores sections that are not mounted yet", () => {
     expect(activeSectionId([{ id: "experience", top: -10 }], 100)).toBe("experience");
     expect(activeSectionId([], 100)).toBeNull();
