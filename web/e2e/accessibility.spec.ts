@@ -1,11 +1,28 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { EMAIL_PATTERN, findPhoneNumber } from "../src/lib/pii";
 import { waitForHydration } from "./helpers";
 
 const MODES = ["default", "terminal"] as const;
 const LOCALES = ["en", "fr"] as const;
-const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
-const PHONE_PATTERN = /(?:\+?\d[\s().-]?){9,}\d/;
+
+/**
+ * Why axe can report colour contrast as "incomplete" without a verdict, after
+ * the decorative pseudo-elements are hidden for the scan. None of these is
+ * text hidden from a person: sticky chrome partially covering a header link
+ * (`elmPartiallyObscured`), an element axe thinks overlaps its neighbour
+ * (`elmPartiallyObscuring`), the aria-hidden arrow glyphs (`nonBmp`), an empty
+ * textarea (`emptyValue`), and fixed or decorative boxes axe believes cover
+ * the contact form (`bgOverlap`). The colours of the text among them are
+ * computed directly by `contrastFailures` below.
+ */
+const AXE_CONTRAST_LIMITS = new Set([
+  "elmPartiallyObscured",
+  "elmPartiallyObscuring",
+  "nonBmp",
+  "emptyValue",
+  "bgOverlap",
+]);
 
 const SECTION_IDS = [
   "experience",
@@ -125,6 +142,81 @@ async function settleAnimations(page: Page) {
   });
 }
 
+/**
+ * Contrast of each selector against the first opaque background, computed here
+ * for the elements axe cannot sample (a decorative overlay or sticky chrome in
+ * its way). Returns one message per element under 4.5:1.
+ */
+async function contrastFailures(page: Page, selectors: string[]) {
+  return page.evaluate((targets) => {
+    type Rgb = [number, number, number];
+
+    const parse = (color: string): Rgb | null => {
+      const parts = color.match(/[\d.]+/g);
+      if (!parts || parts.length < 3) {
+        return null;
+      }
+      // color(srgb ...) reports channels in 0..1, rgb()/rgba() in 0..255.
+      const scale = color.startsWith("color(") ? 255 : 1;
+      return [
+        Number(parts[0] ?? 0) * scale,
+        Number(parts[1] ?? 0) * scale,
+        Number(parts[2] ?? 0) * scale,
+      ];
+    };
+    const luminance = ([red, green, blue]: Rgb): number => {
+      const channel = (value: number) => {
+        const scaled = value / 255;
+        return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+    };
+    const ratio = (foreground: Rgb, background: Rgb) => {
+      const [lighter, darker] = [luminance(foreground), luminance(background)].sort(
+        (a, b) => b - a,
+      ) as [number, number];
+      return (lighter + 0.05) / (darker + 0.05);
+    };
+
+    const failures: string[] = [];
+
+    for (const selector of targets) {
+      const element = document.querySelector(selector);
+      if (!(element instanceof HTMLElement)) {
+        continue;
+      }
+
+      const style = getComputedStyle(element);
+      if (style.display === "none" || style.visibility === "hidden") {
+        continue;
+      }
+
+      const foreground = parse(style.color);
+      let node: Element | null = element;
+      let background: Rgb | null = null;
+      while (node && !background) {
+        const color = getComputedStyle(node).backgroundColor;
+        if (color !== "rgba(0, 0, 0, 0)" && color !== "transparent") {
+          background = parse(color);
+        }
+        node = node.parentElement;
+      }
+
+      if (!foreground || !background) {
+        failures.push(`${selector}: cannot resolve the colours`);
+        continue;
+      }
+
+      const value = ratio(foreground, background);
+      if (value < 4.5) {
+        failures.push(`${selector}: ${value.toFixed(2)}:1`);
+      }
+    }
+
+    return failures;
+  }, selectors);
+}
+
 /** Press Tab until the focus lands on the given element (or fail the test). */
 async function tabTo(page: Page, selector: string, limit = 30) {
   for (let press = 0; press < limit; press += 1) {
@@ -153,6 +245,13 @@ test.describe("accessibility scan", () => {
         }
         await settleAnimations(page);
 
+        // axe cannot sample contrast through a pseudo-element (the terminal
+        // scanline overlay, the experience rail, the bullet markers) and
+        // reports the text as "incomplete" instead. Hide the decorative
+        // pseudo-elements for the scan so it measures the real colours; the
+        // targeted contrast test in sections.spec.ts covers the settled text.
+        await page.addStyleTag({ content: "*::before, *::after { content: none !important; }" });
+
         const results = await new AxeBuilder({ page }).analyze();
         const serious = results.violations
           .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
@@ -162,25 +261,84 @@ test.describe("accessibility scan", () => {
           );
 
         expect(serious, `axe violations in ${locale}/${mode}`).toEqual([]);
+
+        // With the pseudo-elements out of the way, contrast axe still cannot
+        // decide must be one of the known sampling limits above, not a new gap.
+        const contrastGaps = results.incomplete
+          .filter((entry) => entry.id === "color-contrast")
+          .flatMap((entry) => entry.nodes);
+
+        const reasonOf = (node: (typeof contrastGaps)[number]) =>
+          String((node.any[0]?.data as { messageKey?: string } | undefined)?.messageKey ?? "");
+
+        const unverified = contrastGaps
+          .filter((node) => !AXE_CONTRAST_LIMITS.has(reasonOf(node)))
+          .map(
+            (node) =>
+              `${node.target.join(" ")}: ${node.any.map((check) => check.message).join("; ")}`,
+          );
+
+        expect(unverified, `axe could not verify contrast in ${locale}/${mode}`).toEqual([]);
+
+        // The limits above are only acceptable if the colours are checked
+        // directly: no silent pass for text axe could not sample.
+        const measured = contrastGaps
+          .filter((node) => !["nonBmp", "emptyValue"].includes(reasonOf(node)))
+          .map(
+            (node) =>
+              node.target.filter((part): part is string => typeof part === "string").at(-1) ?? "",
+          )
+          .filter(Boolean);
+        const lowContrast = await contrastFailures(page, measured);
+
+        expect(lowContrast, `low contrast in ${locale}/${mode}`).toEqual([]);
       });
     }
   }
 
   test("renders no email address or phone number", async ({ page }) => {
-    for (const locale of LOCALES) {
-      await page.goto(`/${locale}`);
-      // Next serializes the message payload into <script> tags; those are not
-      // rendered text, and the input placeholder is an attribute, not text.
-      const text = await page.evaluate(() => {
+    for (const path of ["/en", "/fr", "/en/no-such-page"]) {
+      await page.goto(path);
+
+      // Visible text, checked separately from the head and JSON-LD so a
+      // mailto:/tel: link or a structured-data address cannot hide there.
+      const content = await page.evaluate(() => {
+        // Next serializes the message payload into <script> tags; those are not
+        // rendered text, and the input placeholder is an attribute, not text.
         const body = document.body.cloneNode(true) as HTMLElement;
         for (const script of body.querySelectorAll("script, style, noscript")) {
           script.remove();
         }
-        return body.textContent ?? "";
+
+        const metadata = [
+          document.title,
+          ...Array.from(
+            document.querySelectorAll("meta[content]"),
+            (meta) => meta.getAttribute("content") ?? "",
+          ),
+          ...Array.from(
+            document.querySelectorAll('script[type="application/ld+json"]'),
+            (script) => script.textContent ?? "",
+          ),
+        ].join("\n");
+
+        return {
+          text: body.textContent ?? "",
+          metadata,
+          links: Array.from(
+            document.querySelectorAll(
+              'a[href^="mailto:"], a[href^="tel:"], link[href^="mailto:"], link[href^="tel:"]',
+            ),
+            (element) => element.getAttribute("href") ?? "",
+          ),
+        };
       });
 
-      expect(text, locale).not.toMatch(EMAIL_PATTERN);
-      expect(text, locale).not.toMatch(PHONE_PATTERN);
+      expect(content.links, `${path} contact links`).toEqual([]);
+      expect(content.text, path).not.toMatch(EMAIL_PATTERN);
+      expect(content.metadata, `${path} metadata`).not.toMatch(EMAIL_PATTERN);
+      expect(findPhoneNumber(content.text), path).toBeNull();
+      expect(findPhoneNumber(content.metadata), `${path} metadata`).toBeNull();
     }
   });
 });
@@ -250,10 +408,16 @@ for (const mode of MODES) {
       await menuButton.click();
     }
 
+    // The skip link is off-screen unless it holds focus; measure it in its
+    // focused state, the way a keyboard visitor meets it.
+    await page.locator(".skip-link").focus();
+
     const small = await page.evaluate(() => {
       const controls = Array.from(
         document.querySelectorAll<HTMLElement>(
-          'a[href], button, input:not([type="radio"]):not([type="hidden"]), textarea, select',
+          // A radio's label is the visible target, since the input itself is a
+          // hidden 1 px box.
+          'a[href], button, [role="button"], summary, input:not([type="radio"]):not([type="hidden"]), textarea, select, .reason label',
         ),
       );
 
@@ -264,7 +428,10 @@ for (const mode of MODES) {
             style.display === "none" ||
             style.visibility === "hidden" ||
             control.getClientRects().length === 0 ||
-            control.closest('[aria-hidden="true"]') !== null
+            // The only exception: the honeypot is deliberately hidden from
+            // people and assistive technology. Any other hidden control would
+            // be a real unfocusable target and is measured here.
+            control.matches(".honeypot input")
           ) {
             return false;
           }
@@ -282,19 +449,35 @@ for (const mode of MODES) {
   });
 }
 
-test("the skip link moves focus to the main content", async ({ page }) => {
-  // The link is server-rendered and works before hydration; waiting for the
-  // header here would move the sequential-focus start into the menu sheet.
+for (const path of ["/en", "/en/dev/pov-states"]) {
+  test(`the skip link moves focus to the main content (${path})`, async ({ page }) => {
+    // The link is server-rendered and works before hydration; waiting for the
+    // header here would move the sequential-focus start into the menu sheet.
+    await page.goto(path);
+
+    await page.keyboard.press("Tab");
+    const skipLink = page.locator(".skip-link");
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeVisible();
+
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#main")).toBeFocused();
+    expect(new URL(page.url()).hash).toBe("#main");
+
+    // A page-sized main is not a control: no focus ring around the whole page.
+    const outline = await page.locator("#main").evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { style: style.outlineStyle, width: style.outlineWidth };
+    });
+    expect(outline.style).toBe("none");
+  });
+}
+
+test("the skip link is visible when focused programmatically", async ({ page }) => {
   await page.goto("/en");
-
-  await page.keyboard.press("Tab");
   const skipLink = page.locator(".skip-link");
-  await expect(skipLink).toBeFocused();
+  await skipLink.focus();
   await expect(skipLink).toBeVisible();
-
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#main")).toBeFocused();
-  expect(new URL(page.url()).hash).toBe("#main");
 });
 
 test("the keyboard reaches the header and every section link", async ({ page }) => {
@@ -360,7 +543,18 @@ test("the keyboard reaches and operates the whole contact form", async ({ page }
   await page.goto("/en");
   await waitForHydration(page);
 
-  await tabTo(page, 'input[name="name"]');
+  // The budget follows the page: every control added above the form would
+  // otherwise eat into a fixed limit and fail this test from a new feature.
+  const beforeForm = await page.evaluate(() => {
+    const target = document.querySelector('input[name="name"]');
+    const focusables = Array.from(
+      document.querySelectorAll(
+        'a[href], button, input, textarea, select, [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    return Math.max(focusables.indexOf(target as Element), 0);
+  });
+  await tabTo(page, 'input[name="name"]', beforeForm + 1);
 
   const name = page.locator('input[name="name"]');
   const email = page.locator('input[name="email"]');

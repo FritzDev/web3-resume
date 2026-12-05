@@ -39,7 +39,7 @@ function noop() {
  */
 export function PovStatesGallery() {
   return (
-    <div className="pov-gallery">
+    <main id="main" className="pov-gallery" tabIndex={-1}>
       <div className="wrap">
         <div className="pov-gallery-head">
           <h1>Proof of Visit — claim states</h1>
@@ -61,7 +61,7 @@ export function PovStatesGallery() {
           ))}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

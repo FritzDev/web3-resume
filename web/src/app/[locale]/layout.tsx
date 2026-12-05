@@ -46,7 +46,6 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   }
 
   const { site: siteMessages, ui: uiMessages } = getMessagesForLocale(locale);
-  const t = await getTranslations({ locale, namespace: "site" });
 
   return (
     <html lang={locale} data-mode="default" className={fontVariables}>
@@ -55,7 +54,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
           {/* First in the tab order, for keyboard and screen-reader visitors. Outside
               `.site` so its fixed position is not tied to the size container. */}
           <a className="skip-link" href="#main">
-            {t("skipToContent")}
+            {siteMessages.skipToContent}
           </a>
           {/* #top lives on the hero section (the header brand links to it). */}
           <div className="site">

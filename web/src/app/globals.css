@@ -191,8 +191,18 @@ svg {
   transform: translateY(calc(-100% - var(--space-5)));
 }
 
+/* Show it on any focus, not only keyboard focus: a virtual cursor or a
+   programmatic focus must not leave it parked off-screen. */
+.skip-link:focus,
 .skip-link:focus-visible {
   transform: translateY(0);
+}
+
+/* The skip link moves focus here programmatically. This is not a control, so
+   the interactive focus ring must not draw a frame around the whole page. */
+main[tabindex="-1"]:focus,
+main[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 
 /* Faint scanlines, terminal only (decor). */
