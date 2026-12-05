@@ -2,18 +2,24 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POV_CHAINS } from "@/lib/chains";
+import type { WalletAccount } from "@/lib/wallet/types";
 import { useWallet, WalletProvider } from "./wallet-provider";
 
 const modalOpen = vi.hoisted(() => vi.fn(async () => undefined));
-const runtimeState = vi.hoisted(() => ({ shouldThrow: false }));
+const runtimeState = vi.hoisted(() => ({
+  shouldThrow: false,
+  account: null as WalletAccount | null,
+}));
 
 vi.mock("./wallet-runtime", async () => {
   const React = await import("react");
   return {
     default: function FakeWalletRuntime({
       onReady,
+      onAccount,
     }: {
       onReady: (modal: { open: () => Promise<unknown> }) => void;
+      onAccount: (account: WalletAccount | null) => void;
     }) {
       if (runtimeState.shouldThrow) {
         throw new Error("wallet runtime failed after ready");
@@ -21,6 +27,9 @@ vi.mock("./wallet-runtime", async () => {
       React.useEffect(() => {
         onReady({ open: modalOpen });
       }, [onReady]);
+      React.useEffect(() => {
+        onAccount(runtimeState.account);
+      }, [onAccount, runtimeState.account]);
       return React.createElement("span", { "data-testid": "wallet-runtime" });
     },
   };
@@ -30,14 +39,20 @@ function Probe() {
   const wallet = useWallet();
 
   return (
-    <button
-      type="button"
-      onClick={wallet.open ?? undefined}
-      aria-disabled={wallet.open === null || undefined}
-      title={wallet.reason ?? undefined}
-    >
-      Open wallet
-    </button>
+    <div>
+      <p data-testid="account">{wallet.account?.chainName ?? "none"}</p>
+      <button
+        type="button"
+        onClick={wallet.open ?? undefined}
+        aria-disabled={wallet.open === null || undefined}
+        title={wallet.reason ?? undefined}
+      >
+        Open wallet
+      </button>
+      <button type="button" onClick={() => wallet.account?.disconnect()}>
+        Disconnect
+      </button>
+    </div>
   );
 }
 
@@ -65,6 +80,7 @@ afterEach(() => {
   cleanup();
   modalOpen.mockClear();
   runtimeState.shouldThrow = false;
+  runtimeState.account = null;
 });
 
 describe("WalletProvider", () => {
@@ -91,6 +107,26 @@ describe("WalletProvider", () => {
     expect(screen.getByRole("button", { name: "Open wallet" }).getAttribute("title")).toContain(
       "NEXT_PUBLIC_REOWN_PROJECT_ID",
     );
+  });
+
+  it("publishes the connected account and clears it when the runtime reports none", async () => {
+    const disconnect = vi.fn();
+    runtimeState.account = {
+      address: "0x7a3F0000000000000000000000000000000091cB",
+      chainId: POV_CHAINS[0].id,
+      chainName: "Chiliz Chain",
+      disconnect,
+    };
+    const { rerender } = renderProvider("public-test-id");
+
+    await waitFor(() => expect(screen.getByTestId("account").textContent).toBe("Chiliz Chain"));
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    expect(disconnect).toHaveBeenCalledTimes(1);
+
+    runtimeState.account = null;
+    rerender(provider("public-test-id"));
+
+    await waitFor(() => expect(screen.getByTestId("account").textContent).toBe("none"));
   });
 
   it("stops answering when the runtime fails after it was ready", async () => {

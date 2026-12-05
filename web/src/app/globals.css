@@ -417,6 +417,108 @@ fieldset.lang {
   text-align: right;
 }
 
+/* ---------- Header · connected account ---------- */
+.acct-wrap {
+  position: relative;
+}
+
+.chip {
+  display: inline-flex;
+  min-height: var(--tap);
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.chip:hover {
+  border-color: var(--color-accent);
+}
+
+.chip .net {
+  color: var(--color-muted);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+
+.acct {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  width: min(300px, calc(100vw - 2 * var(--space-4)));
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-xs);
+  animation: pop var(--dur-fast) var(--ease) both;
+}
+
+.acct-dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.acct-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.acct-row dt {
+  color: var(--color-muted);
+}
+
+.acct-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.acct-row .acct-on {
+  color: var(--color-accent);
+}
+
+.acct-actions {
+  display: flex;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.acct-actions .btn {
+  min-width: 0;
+  flex: 1;
+  padding-inline: 10px;
+  font-size: var(--fs-xs);
+}
+
+.sheet-account {
+  width: 100%;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .menu-btn {
   display: none;
 }
@@ -1956,6 +2058,16 @@ textarea.input {
   }
 }
 
+/* Just above the menu breakpoint the section links are still visible, and the
+   connected row is the widest one: brand, mono terminal nav, language toggle and
+   the chip. The network name is the piece to drop there (the account panel and
+   the phone sheet both name it), otherwise the chip runs past the viewport. */
+@container site (min-width: 1241px) and (max-width: 1300px) {
+  .chip .net {
+    display: none;
+  }
+}
+
 @container site (max-width: 760px) {
   .wrap {
     padding: 0 var(--space-5);
@@ -1968,6 +2080,30 @@ textarea.input {
 
   .hdr-r {
     gap: var(--space-2);
+  }
+
+  /* The network name moves to the account panel and the sheet: at 360 px the
+     chip has to leave room for the brand and the menu button. */
+  .chip {
+    gap: 8px;
+    padding-inline: var(--space-3);
+  }
+
+  .chip .net {
+    display: none;
+  }
+
+  /* The panel is anchored to the chip on desktop; on a phone it spans the wrap
+     so a 300 px popover cannot hang off the left edge. */
+  .acct {
+    position: fixed;
+    top: calc(64px + var(--space-2));
+    right: var(--space-4);
+    left: var(--space-4);
+    width: auto;
+    max-height: calc(100dvh - 64px - 2 * var(--space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .only-desk {
@@ -2398,6 +2534,13 @@ textarea.input {
   }
 }
 
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
 /* ---------- Proof of Visit ---------- */
 .lede {
   max-width: 40em;
@@ -2793,6 +2936,16 @@ textarea.input {
 /* ---------- Proof of Visit state gallery (development only) ---------- */
 .pov-gallery {
   padding: var(--space-8) 0 var(--space-9);
+}
+
+/* The connected-header story puts the real sticky header at the top of the
+   viewport, as on the home page, so the phone panel sits directly under it. */
+.header-gallery {
+  padding-top: 0;
+}
+
+.header-gallery .pov-gallery-head {
+  padding-top: var(--space-8);
 }
 
 .pov-gallery-head h1 {

@@ -2,8 +2,10 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AccountChip, AccountPanel } from "@/components/account-chip";
 import { ConnectButton } from "@/components/connect-button";
 import { useActiveSection } from "@/components/use-active-section";
+import { useWallet } from "@/components/wallet-provider";
 import type { NavItem } from "@/content/schema";
 import { sectionTarget } from "@/i18n/locale-url";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -31,9 +33,13 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
   const locale = useLocale();
   const pathname = usePathname() ?? "/";
   const router = useRouter();
+  const wallet = useWallet();
+  const account = wallet.account;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const connectRef = useRef<HTMLDivElement>(null);
+  const restoreConnectFocus = useRef(false);
   const sheetId = useId();
   const ids = useMemo(() => nav.map((item) => sectionIdFromHref(item.href)), [nav]);
   const active = useActiveSection(ids);
@@ -125,6 +131,24 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [menuOpen, closeMenu]);
 
+  // Disconnecting from the chip unmounts the focused panel button, so the
+  // connect pair that replaces it takes focus once the wallet has cleared.
+  const disconnectAccount = useCallback(() => {
+    restoreConnectFocus.current = true;
+    account?.disconnect();
+  }, [account]);
+
+  useEffect(() => {
+    if (account !== null || !restoreConnectFocus.current) {
+      return;
+    }
+
+    restoreConnectFocus.current = false;
+    const buttons = Array.from(connectRef.current?.querySelectorAll<HTMLElement>(".btn") ?? []);
+    const visible = buttons.find((button) => button.getClientRects().length > 0);
+    (visible ?? buttons[0])?.focus();
+  }, [account]);
+
   const linkClass = (href: string) =>
     active === sectionIdFromHref(href) ? "is-active" : undefined;
 
@@ -160,12 +184,18 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
               <LocaleButtons current={locale} onSwitch={switchLocale} />
             </fieldset>
 
-            {/* Wallet slot: both buttons open AppKit's modal; the read-only note
-                stays until a connected account chip replaces the pair. */}
-            <div className="connect">
-              <p className="connect-note only-desk">{t("connectNote")}</p>
-              <ConnectButton className="only-desk" />
-              <ConnectButton compact className="only-mob" />
+            {/* Wallet slot: the connect pair while disconnected, the account chip
+                once a wallet is connected. The read-only note stays with the pair. */}
+            <div className="connect" ref={connectRef}>
+              {account === null ? (
+                <>
+                  <p className="connect-note only-desk">{t("connectNote")}</p>
+                  <ConnectButton className="only-desk" />
+                  <ConnectButton compact className="only-mob" />
+                </>
+              ) : (
+                <AccountChip account={account} onDisconnect={disconnectAccount} />
+              )}
             </div>
 
             <button
@@ -228,10 +258,23 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
               </fieldset>
             </div>
 
-            <div className="sheet-connect only-mob">
-              <ConnectButton block onBeforeOpen={closeSheet} />
-              <p className="connect-note">{t("connectNote")}</p>
-            </div>
+            {account === null ? (
+              <div className="sheet-connect only-mob">
+                <ConnectButton block onBeforeOpen={closeSheet} />
+                <p className="connect-note">{t("connectNote")}</p>
+              </div>
+            ) : (
+              <div className="sheet-account only-mob">
+                <h2 className="sr-only">{t("accountMenu")}</h2>
+                <AccountPanel
+                  account={account}
+                  onDisconnect={() => {
+                    closeMenu();
+                    account.disconnect();
+                  }}
+                />
+              </div>
+            )}
           </div>
         ) : null}
       </div>

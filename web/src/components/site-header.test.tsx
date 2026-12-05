@@ -3,18 +3,31 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NavItem } from "@/content/schema";
+import { POV_CHAINS } from "@/lib/chains";
 import en from "../../messages/en.json";
 import siteEn from "../../messages/site/en.json";
 import { SiteHeader } from "./site-header";
 
-const { push, activeSection } = vi.hoisted(() => ({
+const { push, activeSection, wallet } = vi.hoisted(() => ({
   push: vi.fn(),
   activeSection: { current: null as string | null },
+  wallet: {
+    current: null as {
+      address: `0x${string}`;
+      chainId: number;
+      chainName: string;
+      disconnect: () => void;
+    } | null,
+  },
 }));
 
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ push }),
+}));
+
+vi.mock("@/components/wallet-provider", () => ({
+  useWallet: () => ({ open: null, reason: null, account: wallet.current }),
 }));
 
 vi.mock("@/components/use-active-section", () => ({
@@ -23,12 +36,16 @@ vi.mock("@/components/use-active-section", () => ({
 
 const NAV: NavItem[] = en.nav;
 
-function renderHeader() {
-  return render(
+function header() {
+  return (
     <NextIntlClientProvider locale="en" messages={{ site: siteEn, ui: en.ui }}>
       <SiteHeader nav={NAV} />
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+}
+
+function renderHeader() {
+  return render(header());
 }
 
 function sheet() {
@@ -40,9 +57,20 @@ function openMenu() {
   return sheet();
 }
 
+function connectAccount(disconnect = vi.fn()) {
+  wallet.current = {
+    address: "0x7a3F0000000000000000000000000000000091cB",
+    chainId: POV_CHAINS[0].id,
+    chainName: "Chiliz Chain",
+    disconnect,
+  };
+  return disconnect;
+}
+
 beforeEach(() => {
   push.mockReset();
   activeSection.current = null;
+  wallet.current = null;
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });
   window.history.replaceState({}, "", "/en");
 });
@@ -80,6 +108,50 @@ describe("SiteHeader", () => {
     expect(screen.getByText("Read-only: only reads your address")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Connect wallet" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
+  });
+
+  it("replaces the connect pair with the account chip and focuses Connect after a disconnect", () => {
+    const disconnect = connectAccount();
+    const { rerender } = renderHeader();
+
+    expect(screen.queryByRole("button", { name: "Connect wallet" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+    expect(screen.queryByText("Read-only: only reads your address")).toBeNull();
+
+    const chip = screen.getByRole("button", { name: /Account menu/ });
+    expect(chip.textContent).toContain("Chiliz Chain");
+    expect(chip.textContent).toContain("0x7a3F…91cB");
+
+    fireEvent.click(chip);
+    const dialog = screen.getByRole("dialog", { name: "Account menu" });
+    expect(within(dialog).getByText("read-only")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect" }));
+
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Account menu" })).toBeNull();
+
+    // The provider clears the account; the connect pair takes over and focus.
+    wallet.current = null;
+    rerender(header());
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Connect wallet" }));
+  });
+
+  it("shows the account details in the phone sheet and returns focus when it disconnects", () => {
+    const disconnect = connectAccount();
+    renderHeader();
+    const dialog = openMenu();
+
+    expect(within(dialog).queryByRole("button", { name: "Connect wallet" })).toBeNull();
+    expect(within(dialog).getByText("0x7a3F…91cB")).toBeTruthy();
+    expect(within(dialog).getByText("Chiliz Chain")).toBeTruthy();
+    expect(within(dialog).getByText("read-only")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect" }));
+
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
   });
 
   it("keeps the section being read when the language changes", () => {
