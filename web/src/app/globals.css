@@ -742,6 +742,174 @@ section[id] {
   opacity: 0;
 }
 
+/* After a new connection: hide the portrait layers in turn and type the name. */
+[data-intro="play"] .hero-terminal .l-sharp {
+  animation: hide 200ms steps(1, end) both;
+}
+
+[data-intro="play"] .hero-terminal .l-mid {
+  animation: hide 420ms steps(1, end) both;
+}
+
+[data-intro="play"] .hero-terminal .t-img::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 35%;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--color-accent) 28%, transparent),
+    transparent
+  );
+  pointer-events: none;
+  animation: sweep 520ms ease-out both;
+}
+
+[data-intro="play"] .hero-terminal .type {
+  animation: typing 560ms steps(16, end) 120ms backwards;
+}
+
+[data-intro="play"] .hero-terminal .reveal {
+  animation: line-in 220ms ease-out both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@keyframes hide {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sweep {
+  from {
+    top: -35%;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  to {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes typing {
+  from {
+    max-width: 0;
+  }
+  to {
+    max-width: 16ch;
+  }
+}
+
+/* ---------- Boot sequence after a connection (skippable) ---------- */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(28vh, 240px) var(--space-5) var(--space-5);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  animation: fade var(--dur-fast) both;
+}
+
+.boot-box {
+  width: min(560px, 100%);
+}
+
+.boot-title {
+  margin: 0 0 var(--space-4);
+  color: var(--color-muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.boot-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 14px;
+  line-height: 2;
+  animation: line-in 140ms ease-out both;
+}
+
+.boot-line .ps {
+  color: var(--color-accent);
+}
+
+.boot-line .k {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.boot-line .dots {
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--color-line);
+  transform: translateY(-5px);
+}
+
+.boot-line .v {
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.boot-bar {
+  height: 2px;
+  margin-top: var(--space-5);
+  background: var(--color-line);
+}
+
+.boot-bar i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  transition: width var(--dur-fast) linear;
+}
+
+.boot-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-4);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.boot-skip {
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: var(--fw-medium) 13px var(--font-mono);
+}
+
+.boot-skip:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
 /* Hero photo: slow parallax while leaving the hero. Base state is the final one. */
 @supports (animation-timeline: view()) {
   .photo img {

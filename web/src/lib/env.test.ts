@@ -6,6 +6,7 @@ import {
   envSchema,
   getReownProjectId,
   getSiteUrl,
+  parseE2EMockWalletFlag,
   parseEnv,
   parsePovStatesPageFlag,
 } from "./env";
@@ -201,6 +202,33 @@ describe("parseEnv", () => {
     );
     expect(parsePovStatesPageFlag({})).toBe(false);
     expect(parsePovStatesPageFlag({ POV_STATES_PAGE: "true" })).toBe(false);
+  });
+
+  it("accepts only 1 or unset for E2E_MOCK_WALLET", () => {
+    expect(parseEnv({ E2E_MOCK_WALLET: "1" }).E2E_MOCK_WALLET).toBe("1");
+    expect(parseEnv({ E2E_MOCK_WALLET: "" }).E2E_MOCK_WALLET).toBeUndefined();
+    expectRejection({ E2E_MOCK_WALLET: "true" }, "E2E_MOCK_WALLET");
+  });
+
+  it("reads the mock wallet switch alone and refuses it on a Vercel production deployment", () => {
+    expect(parseE2EMockWalletFlag({ E2E_MOCK_WALLET: "1", CONTACT_TO_EMAIL: INVALID_VALUE })).toBe(
+      true,
+    );
+    expect(parseE2EMockWalletFlag({ E2E_MOCK_WALLET: "1", VERCEL_ENV: "preview" })).toBe(true);
+    expect(parseE2EMockWalletFlag({})).toBe(false);
+    expect(parseE2EMockWalletFlag({ E2E_MOCK_WALLET: "true" })).toBe(false);
+
+    // The mock connector approves itself, so a production deployment fails
+    // instead of serving it.
+    try {
+      parseE2EMockWalletFlag({ E2E_MOCK_WALLET: "1", VERCEL_ENV: "production" });
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      const rejection = error as EnvValidationError;
+      expect(rejection.issues.map((issue) => issue.variable)).toEqual(["E2E_MOCK_WALLET"]);
+      return;
+    }
+    throw new Error("expected E2E_MOCK_WALLET to be refused in production");
   });
 
   it("rejects a malformed contact address", () => {

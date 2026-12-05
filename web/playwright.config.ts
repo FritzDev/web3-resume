@@ -46,9 +46,10 @@ export default defineConfig({
       POV_STATES_PAGE: "1",
       // Canonical, sitemap and robots URLs must be absolute and stable across checkouts.
       SITE_URL: E2E_SITE_URL,
-      // A production build requires a public project id. This one is fake; the
-      // tests never open a wallet.
+      // A production build requires a public project id. This one is fake.
       NEXT_PUBLIC_REOWN_PROJECT_ID: "e2e-public-test-project-id",
+      // Tells the server to pass the mock connector the wallet-mode tests drive.
+      E2E_MOCK_WALLET: "1",
     },
     // Never let a leftover dev or stale server on the e2e port answer these tests.
     reuseExistingServer: false,

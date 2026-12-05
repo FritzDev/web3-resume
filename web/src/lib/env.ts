@@ -96,6 +96,8 @@ export const envSchema = z.object({
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalText,
   TURNSTILE_SECRET_KEY: optionalText,
   POV_STATES_PAGE: z.preprocess(unsetIfEmpty, z.literal("1").optional()),
+  /** Playwright only: adds the self-approving mock wallet to the build. */
+  E2E_MOCK_WALLET: z.preprocess(unsetIfEmpty, z.literal("1").optional()),
   GITHUB_TOKEN: optionalText,
   RESEND_API_KEY: optionalText,
   CONTACT_FROM_EMAIL: optionalEmail,
@@ -111,6 +113,35 @@ export function parsePovStatesPageFlag(
 ): boolean {
   const result = envSchema.shape.POV_STATES_PAGE.safeParse(source.POV_STATES_PAGE);
   return result.success && result.data === "1";
+}
+
+/**
+ * The Playwright-only mock wallet, read on its own like the gallery switch.
+ *
+ * It adds a connector that approves itself and a window bridge the tests drive,
+ * so a real deployment must never serve it. A Vercel production deployment
+ * refuses the value loudly instead of shipping the mock to visitors.
+ */
+export function parseE2EMockWalletFlag(
+  source: Record<string, string | undefined> = process.env,
+): boolean {
+  const result = envSchema.shape.E2E_MOCK_WALLET.safeParse(source.E2E_MOCK_WALLET);
+  const enabled = result.success && result.data === "1";
+
+  if (!enabled) {
+    return false;
+  }
+
+  if (source.VERCEL_ENV === "production") {
+    throw new EnvValidationError([
+      {
+        variable: "E2E_MOCK_WALLET",
+        reason: "must stay unset on a production deployment",
+      },
+    ]);
+  }
+
+  return true;
 }
 
 export type EnvIssue = {

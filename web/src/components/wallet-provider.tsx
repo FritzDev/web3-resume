@@ -46,6 +46,8 @@ type WalletProviderProps = {
   siteUrl: string;
   appName: string;
   appDescription: string;
+  /** Server-set (`E2E_MOCK_WALLET`), never a production value. */
+  e2eMockWallet?: boolean;
   children: ReactNode;
 };
 
@@ -86,6 +88,7 @@ export function WalletProvider({
   siteUrl,
   appName,
   appDescription,
+  e2eMockWallet = false,
   children,
 }: WalletProviderProps) {
   const [mounted, setMounted] = useState(false);
@@ -148,6 +151,7 @@ export function WalletProvider({
               siteUrl={siteUrl}
               appName={appName}
               appDescription={appDescription}
+              e2eMockWallet={e2eMockWallet}
               onReady={handleReady}
             />
           </Suspense>

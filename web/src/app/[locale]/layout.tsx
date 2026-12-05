@@ -10,7 +10,7 @@ import { WalletProvider } from "@/components/wallet-provider";
 import { getMessagesForLocale } from "@/i18n/messages";
 import { routing } from "@/i18n/routing";
 import { getPovChainSetup } from "@/lib/chains/registry";
-import { getSiteUrl } from "@/lib/env";
+import { getSiteUrl, parseE2EMockWalletFlag } from "@/lib/env";
 import { buildLayoutMetadata } from "@/lib/seo";
 import { modeFromWagmiCookie, reownProjectIdOrNull, wagmiCookieFrom } from "@/lib/wallet/server";
 import { fontBody, fontDisplay, fontMono } from "../fonts";
@@ -49,11 +49,14 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
     notFound();
   }
 
-  const { site: siteMessages, ui: uiMessages } = getMessagesForLocale(locale);
+  const { site: siteMessages, ui: uiMessages, bootLines } = getMessagesForLocale(locale);
   // Only wagmi's own state reaches the client component: the raw header can hold
   // HttpOnly cookies, and everything passed to a client component is serialized.
   const wagmiCookie = wagmiCookieFrom((await headers()).get("cookie"));
   const projectId = reownProjectIdOrNull();
+  // Only the Playwright server sets this; a Vercel production deployment
+  // refuses it, so the mock never reaches a visitor.
+  const e2eMockWallet = parseE2EMockWalletFlag();
   const { chains } = getPovChainSetup();
   const siteUrl = getSiteUrl();
   // The cookie drives the server-rendered personality, so a reload while
@@ -72,24 +75,31 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
           </a>
           {/* #top lives on the hero section (the header brand links to it). */}
           <div className="site">
-            <WalletProvider
-              projectId={projectId}
-              chains={chains}
-              cookies={wagmiCookie}
-              initialMode={initialMode}
-              siteUrl={siteUrl.origin}
-              appName={siteMessages.name}
-              appDescription={siteMessages.description}
+            {/* Wraps the wallet runtime too: its boot sequence reads `ui` and the
+                kit's `bootLines`. */}
+            <NextIntlClientProvider
+              locale={locale}
+              messages={{
+                site: siteMessages,
+                ui: uiMessages,
+                bootLines,
+              }}
             >
-              {/* The header is the first client component. It reads `ui` and `site`; widen this
-                  as more client components arrive instead of shipping the whole kit catalog. */}
-              <NextIntlClientProvider
-                locale={locale}
-                messages={{ site: siteMessages, ui: uiMessages }}
+              <WalletProvider
+                projectId={projectId}
+                chains={chains}
+                cookies={wagmiCookie}
+                initialMode={initialMode}
+                siteUrl={siteUrl.origin}
+                appName={siteMessages.name}
+                appDescription={siteMessages.description}
+                e2eMockWallet={e2eMockWallet}
               >
+                {/* The header is the first client component. It reads `ui` and `site`; widen this
+                    as more client components arrive instead of shipping the whole kit catalog. */}
                 {children}
-              </NextIntlClientProvider>
-            </WalletProvider>
+              </WalletProvider>
+            </NextIntlClientProvider>
           </div>
           {process.env.NODE_ENV !== "production" ? <DevModeToggle /> : null}
         </ModeProvider>
