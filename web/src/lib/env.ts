@@ -18,6 +18,15 @@ const CHAIN_ID_PATTERN = /^[1-9][0-9]*$/;
 const CHAIN_ID_LIST_PATTERN = /^[1-9][0-9]*(,[1-9][0-9]*)*$/;
 const RPC_URL_KEY_PATTERN = /^RPC_URL_([0-9]+)$/;
 
+/**
+ * Schemes a token URI may use. The URI is written on-chain at deploy time and
+ * cannot be corrected afterwards, so anything else (file:, javascript:, ...)
+ * is refused. Requiring `://` rejects forms such as `https:example.com`.
+ */
+const TOKEN_URI_PROTOCOL_PATTERN = /^(ipfs|https|ar)$/;
+const TOKEN_URI_PREFIX_PATTERN = /^(ipfs|https|ar):\/\//i;
+const TOKEN_URI_MESSAGE = "must be an ipfs://, https:// or ar:// URL";
+
 /** Treat an empty or whitespace-only value as "not set". */
 function unsetIfEmpty(value: unknown): unknown {
   if (typeof value !== "string") return value;
@@ -26,8 +35,14 @@ function unsetIfEmpty(value: unknown): unknown {
 }
 
 const optionalText = z.preprocess(unsetIfEmpty, z.string().min(1).optional());
-const optionalUrl = z.preprocess(unsetIfEmpty, z.url().optional());
 const optionalHttpUrl = z.preprocess(unsetIfEmpty, z.url({ protocol: /^https?$/ }).optional());
+const optionalTokenUri = z.preprocess(
+  unsetIfEmpty,
+  z
+    .url({ protocol: TOKEN_URI_PROTOCOL_PATTERN, error: TOKEN_URI_MESSAGE })
+    .refine((value) => TOKEN_URI_PREFIX_PATTERN.test(value), TOKEN_URI_MESSAGE)
+    .optional(),
+);
 const optionalEmail = z.preprocess(unsetIfEmpty, z.email().optional());
 const optionalAddress = z.preprocess(
   unsetIfEmpty,
@@ -56,7 +71,7 @@ export const envSchema = z.object({
   NEXT_PUBLIC_POV_CHAIN_IDS: optionalChainIds,
   POV_ADMIN: optionalAddress,
   POV_MINTER: optionalAddress,
-  POV_TOKEN_URI: optionalUrl,
+  POV_TOKEN_URI: optionalTokenUri,
   ETHERSCAN_API_KEY: optionalText,
   RELAYER_PRIVATE_KEY: optionalPrivateKey,
   UPSTASH_REDIS_REST_URL: optionalHttpUrl,

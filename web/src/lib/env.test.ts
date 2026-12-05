@@ -86,11 +86,28 @@ describe("parseEnv", () => {
     ).toEqual({ rpcUrls: {} });
   });
 
-  it("accepts an ipfs token URI but only an http(s) Redis URL", () => {
-    expect(parseEnv({ POV_TOKEN_URI: "ipfs://bafybeigdyrzt" }).POV_TOKEN_URI).toBe(
-      "ipfs://bafybeigdyrzt",
-    );
+  it("accepts ipfs, https and ar token URIs but only an http(s) Redis URL", () => {
+    for (const uri of ["ipfs://bafybeigdyrzt", "https://example.test/token.json", "ar://abc123"]) {
+      expect(parseEnv({ POV_TOKEN_URI: uri }).POV_TOKEN_URI).toBe(uri);
+    }
     expectRejection({ UPSTASH_REDIS_REST_URL: "file:///etc/passwd" }, "UPSTASH_REDIS_REST_URL");
+  });
+
+  it("rejects a token URI whose scheme is not on the allowlist", () => {
+    for (const uri of [
+      "javascript:alert(1)",
+      "file:///etc/passwd",
+      "data:text/plain,hello",
+      "ftp://example.test/token.json",
+    ]) {
+      const error = expectRejection({ POV_TOKEN_URI: uri }, "POV_TOKEN_URI");
+      expect(error.message).not.toContain(uri);
+      expect(JSON.stringify(error.issues)).not.toContain(uri);
+    }
+  });
+
+  it("rejects a token URI with an allowlisted scheme but no //", () => {
+    expectRejection({ POV_TOKEN_URI: "https:example.test/token.json" }, "POV_TOKEN_URI");
   });
 
   it("rejects a malformed chain id list", () => {
