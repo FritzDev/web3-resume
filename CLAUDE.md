@@ -11,7 +11,7 @@ This repository is **public**. Work comes from GitHub issues, run by fritz-facto
 - `docs/PLAN.md` — the project plan and its decisions.
 
 ## Commands
-Run from the repository root. Node 24 (`.nvmrc`) and the pnpm version pinned in `package.json` are required.
+Run from the repository root. Node 24.15 or newer (`.nvmrc`) and the pnpm version pinned in `package.json` are required; jsdom (the component tests' DOM) has no build for older 24.x releases.
 
 | Command | What it does |
 |---|---|
