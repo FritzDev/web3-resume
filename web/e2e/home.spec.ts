@@ -49,8 +49,10 @@ test("uses the palette tokens in both personalities", async ({ page }) => {
 test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
   await page.goto("/en");
 
-  const measure = () =>
-    page.evaluate(() => {
+  // Each personality shows its own copy, so measure the elements it actually renders:
+  // the editorial hero and section number, or the terminal hero and a company name.
+  const measure = (mode: "default" | "terminal") =>
+    page.evaluate((mode) => {
       const parse = (color: string): [number, number, number] => {
         const parts = color.match(/[\d.]+/g);
         if (!parts || parts.length < 3) throw new Error(`Cannot parse ${color}`);
@@ -75,10 +77,13 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
 
       const body = getComputedStyle(document.body);
       const bodyBackground = parse(body.backgroundColor);
-      const pitch = document.querySelector(".pitch");
-      const button = document.querySelector("a.btn");
+      const pitchSelector = mode === "default" ? ".pitch" : ".t-pitch";
+      const buttonSelector = mode === "default" ? ".hero-default a.btn" : ".hero-terminal a.btn";
+      const accentSelector = mode === "default" ? ".sec-n" : ".xp-co h3";
+      const pitch = document.querySelector(pitchSelector);
+      const button = document.querySelector(buttonSelector);
       const muted = document.querySelector(".xp-meta");
-      const accent = document.querySelector(".sec-n");
+      const accent = document.querySelector(accentSelector);
       if (!pitch || !button || !muted || !accent) throw new Error("missing page elements");
 
       return {
@@ -91,14 +96,18 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
         muted: ratio(parse(getComputedStyle(muted).color), bodyBackground),
         accent: ratio(parse(getComputedStyle(accent).color), bodyBackground),
       };
-    });
+    }, mode);
 
-  for (const ratio of Object.values(await measure())) {
+  await expect(page.locator(".pitch")).toBeVisible();
+  await expect(page.locator(".sec-n")).toBeVisible();
+  for (const ratio of Object.values(await measure("default"))) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
 
   await page.evaluate(() => document.documentElement.setAttribute("data-mode", "terminal"));
-  for (const ratio of Object.values(await measure())) {
+  await expect(page.locator(".t-pitch")).toBeVisible();
+  await expect(page.locator(".xp-co h3").first()).toBeVisible();
+  for (const ratio of Object.values(await measure("terminal"))) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
 });

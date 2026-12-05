@@ -33,9 +33,11 @@ describe("ExperienceSection", () => {
   it("renders one section anchored at #experience and labelled by its heading", () => {
     const { container } = render(<ExperienceSection companies={companies} {...copy} />);
     const section = container.querySelector("section#experience");
-    const heading = screen.getByRole("heading", { level: 2, name: copy.title });
+    // No aria-label: the name follows the visible span, whichever personality shows it.
+    const heading = screen.getByRole("heading", { level: 2, name: new RegExp(copy.title) });
 
     expect(container.querySelectorAll("section#experience")).toHaveLength(1);
+    expect(heading.getAttribute("aria-label")).toBeNull();
     expect(section?.getAttribute("aria-labelledby")).toBe(heading.id);
   });
 

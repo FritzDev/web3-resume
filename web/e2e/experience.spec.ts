@@ -30,6 +30,7 @@ test("terminal mode replaces the title with the typing command", async ({ page }
   // The command types itself on a view timeline (SPEC §7), so it has no width until the
   // heading is on screen; the hero above the section keeps it off screen at page load.
   await heading.scrollIntoViewIfNeeded();
+  await expect(heading).toHaveAccessibleName("cd ~/experience");
   await expect(heading.locator(".tcmd")).toBeVisible();
   await expect(heading.locator(".tcmd")).toHaveText("cd ~/experience");
   await expect(heading.locator(".caret")).toBeVisible();

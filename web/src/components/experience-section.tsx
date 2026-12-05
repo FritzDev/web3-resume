@@ -33,7 +33,7 @@ export function ExperienceSection({ companies, number, title, command }: Experie
           <span className="sec-n d-only" aria-hidden="true">
             {number}
           </span>
-          <h2 id="h-xp" aria-label={title}>
+          <h2 id="h-xp">
             <span className="d-only">{title}</span>
             <span className="t-only">
               <span className="ps" aria-hidden="true">

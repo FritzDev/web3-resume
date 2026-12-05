@@ -21,33 +21,41 @@ async function setMode(page: Page, mode: "default" | "terminal") {
   }, mode);
 }
 
-async function palette(page: Page) {
-  return page.evaluate(() => {
+async function palette(page: Page, mode: "default" | "terminal") {
+  return page.evaluate((mode) => {
+    const style = (selector: string) =>
+      getComputedStyle(document.querySelector(selector) as HTMLElement);
     const body = getComputedStyle(document.body);
-    const button = getComputedStyle(document.querySelector(".btn") as HTMLElement);
-    const title = getComputedStyle(document.querySelector(".hero h1") as HTMLElement);
-    const eyebrow = getComputedStyle(document.querySelector(".eyebrow") as HTMLElement);
-    const number = getComputedStyle(document.querySelector(".sec-n") as HTMLElement);
-    const company = getComputedStyle(document.querySelector(".xp-co h3") as HTMLElement);
+    const terminal = mode === "terminal";
+
+    // Read each value from an element the current personality shows, so a hidden variant
+    // (`.d-only`, `.hero-default`) cannot answer for it.
+    const accent = style(terminal ? ".xp-co h3" : ".sec-n");
+    const title = style(terminal ? ".hero .t-name" : ".hero-default h1");
+    const button = style(terminal ? ".hero-terminal .btn" : ".hero-default .btn");
+    const mono = style(terminal ? ".sec-h h2 .ps" : ".sec-n");
+    const company = style(".xp-co h3");
 
     return {
       background: body.backgroundColor,
       text: body.color,
-      accent: eyebrow.color,
-      sectionNumber: number.color,
+      accent: accent.color,
+      sectionNumber: style(".sec-n").color,
       buttonRadius: button.borderRadius,
       displayFont: title.fontFamily.toLowerCase(),
       bodyFont: body.fontFamily.toLowerCase(),
-      monoFont: number.fontFamily.toLowerCase(),
+      monoFont: mono.fontFamily.toLowerCase(),
       companyColor: company.color,
       companySize: Number.parseFloat(company.fontSize),
     };
-  });
+  }, mode);
 }
 
 test("default personality uses the editorial palette, fonts and corners", async ({ page }) => {
   await page.goto("/");
-  const styles = await palette(page);
+  await expect(page.locator(".hero-default h1")).toBeVisible();
+  await expect(page.locator(".sec-n")).toBeVisible();
+  const styles = await palette(page, "default");
 
   expect(styles.background).toBe(PALETTE.default.background);
   expect(styles.text).toBe(PALETTE.default.text);
@@ -62,12 +70,13 @@ test("default personality uses the editorial palette, fonts and corners", async 
 test("terminal personality switches palette, fonts and dot shapes", async ({ page }) => {
   await page.goto("/");
   await setMode(page, "terminal");
-  const styles = await palette(page);
+  await expect(page.locator(".hero .t-name")).toBeVisible();
+  await expect(page.locator(".xp-co h3").first()).toBeVisible();
+  const styles = await palette(page, "terminal");
 
   expect(styles.background).toBe(PALETTE.terminal.background);
   expect(styles.text).toBe(PALETTE.terminal.text);
   expect(styles.accent).toBe(PALETTE.terminal.accent);
-  expect(styles.sectionNumber).toBe(PALETTE.terminal.accent);
   expect(styles.buttonRadius).toBe("3px");
   expect(styles.displayFont).toContain("jetbrains");
   expect(styles.bodyFont).toContain("jetbrains");
