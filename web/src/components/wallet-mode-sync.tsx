@@ -27,6 +27,13 @@ type WalletModeSyncProps = {
 };
 
 /**
+ * How long a server-rendered terminal page waits for AppKit to reconnect before
+ * treating its cookie as stale. A real reconnect emits `reconnecting`/`connected`
+ * well within this; a revoked wallet ends `disconnected` and never does.
+ */
+export const RECONNECT_GRACE_MS = 2000;
+
+/**
  * Moves the page between the two personalities as the account status changes.
  *
  * A new connection switches to terminal at once, then runs the boot sequence
@@ -49,6 +56,7 @@ export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
   const wasConnected = useRef(false);
   const [booting, setBooting] = useState(false);
   const introTimer = useRef<number | null>(null);
+  const reconnectTimer = useRef<number | null>(null);
 
   const t = useTranslations("ui");
   const site = useTranslations("site");
@@ -62,6 +70,23 @@ export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
 
     delete document.documentElement.dataset.intro;
   }, []);
+
+  const cancelReconnectGrace = useCallback(() => {
+    if (reconnectTimer.current !== null) {
+      window.clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = null;
+    }
+  }, []);
+
+  /** Restores the editorial personality and forgets a server-rendered connection. */
+  const settleDisconnected = useCallback(() => {
+    cancelReconnectGrace();
+    awaitingInitialConnection.current = false;
+    wasConnected.current = false;
+    setMode("default");
+    setBooting(false);
+    stopIntro();
+  }, [cancelReconnectGrace, setMode, stopIntro]);
 
   const playIntro = useCallback(() => {
     setBooting(false);
@@ -89,6 +114,7 @@ export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
 
   useEffect(() => {
     if (status === "connected") {
+      cancelReconnectGrace();
       const completesServerState = awaitingInitialConnection.current;
       awaitingInitialConnection.current = false;
       const isNewConnection = !wasConnected.current && !completesServerState;
@@ -102,19 +128,37 @@ export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
       return;
     }
 
-    // Only a connection this tab saw end may reset the page. The initial
-    // "disconnected" state must not overwrite the mode the server rendered, and
-    // neither may the transient one AppKit reports before it reconnects.
-    if (status === "disconnected" && wasConnected.current) {
-      wasConnected.current = false;
-      awaitingInitialConnection.current = false;
-      setMode("default");
-      setBooting(false);
-      stopIntro();
+    // Still reconnecting: a disconnect that preceded it is not final.
+    if (status === "reconnecting") {
+      cancelReconnectGrace();
+      return;
     }
-  }, [status, setMode, stopIntro]);
+
+    if (status !== "disconnected") {
+      return;
+    }
+
+    // A connection this tab saw end: reset at once.
+    if (wasConnected.current) {
+      settleDisconnected();
+      return;
+    }
+
+    // A server-rendered terminal page whose wallet may be gone (revoked,
+    // expired, extension removed): AppKit's reconnect ends `disconnected` and
+    // never reaches `connected`. Give it a grace period so the transient
+    // disconnect of a real reconnect does not reset the page; past it, the
+    // cookie is stale and the page must not stay terminal without a wallet.
+    if (awaitingInitialConnection.current && reconnectTimer.current === null) {
+      reconnectTimer.current = window.setTimeout(() => {
+        reconnectTimer.current = null;
+        settleDisconnected();
+      }, RECONNECT_GRACE_MS);
+    }
+  }, [status, setMode, cancelReconnectGrace, settleDisconnected]);
 
   useEffect(() => stopIntro, [stopIntro]);
+  useEffect(() => cancelReconnectGrace, [cancelReconnectGrace]);
 
   if (!booting) {
     return null;

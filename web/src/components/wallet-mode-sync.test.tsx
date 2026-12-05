@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModeProvider } from "./mode-provider";
-import { WalletModeSync } from "./wallet-mode-sync";
+import { RECONNECT_GRACE_MS, WalletModeSync } from "./wallet-mode-sync";
 
 const account = vi.hoisted(() => ({ status: "disconnected" as string }));
 
@@ -22,6 +22,18 @@ function renderSync(initialMode: "default" | "terminal") {
   return render(
     <ModeProvider initialMode={initialMode}>
       <WalletModeSync initialMode={initialMode} />
+    </ModeProvider>,
+  );
+}
+
+type Rerender = ReturnType<typeof renderSync>["rerender"];
+
+/** Re-renders the hook with a new account status, still on a terminal server render. */
+function rerenderTerminal(rerender: Rerender, status: string) {
+  setStatus(status);
+  rerender(
+    <ModeProvider initialMode="terminal">
+      <WalletModeSync initialMode="terminal" />
     </ModeProvider>,
   );
 }
@@ -108,27 +120,55 @@ describe("WalletModeSync", () => {
     setStatus("reconnecting");
     const { rerender } = renderSync("terminal");
 
-    const renderAt = (status: string) => {
-      setStatus(status);
-      rerender(
-        <ModeProvider initialMode="terminal">
-          <WalletModeSync initialMode="terminal" />
-        </ModeProvider>,
-      );
-    };
-
     // AppKit's initial sync can report a disconnect before it reconnects.
-    act(() => renderAt("disconnected"));
+    act(() => rerenderTerminal(rerender, "disconnected"));
     expect(htmlMode()).toBe("terminal");
 
-    act(() => renderAt("connected"));
+    act(() => rerenderTerminal(rerender, "connected"));
     expect(htmlMode()).toBe("terminal");
     expect(screen.queryByRole("status")).toBeNull();
     expect(introAttribute()).toBeUndefined();
 
     // The first connected completes the server state; a later disconnect is real.
-    act(() => renderAt("disconnected"));
+    act(() => rerenderTerminal(rerender, "disconnected"));
     expect(htmlMode()).toBe("default");
+  });
+
+  it("resets a stale cookie once the reconnect stays disconnected, then boots a manual connect", () => {
+    document.documentElement.dataset.mode = "terminal";
+    setStatus("reconnecting");
+    const { rerender } = renderSync("terminal");
+
+    // The wallet behind the cookie was revoked: the reconnect ends disconnected.
+    act(() => rerenderTerminal(rerender, "disconnected"));
+    expect(htmlMode()).toBe("terminal");
+
+    act(() => vi.advanceTimersByTime(RECONNECT_GRACE_MS));
+
+    // The page no longer shows a terminal personality without a wallet.
+    expect(htmlMode()).toBe("default");
+
+    // A manual connection is then new again: it boots and plays the intro.
+    act(() => rerenderTerminal(rerender, "connected"));
+    expect(htmlMode()).toBe("terminal");
+    expect(screen.getByRole("status")).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(1150));
+    expect(introAttribute()).toBe("play");
+  });
+
+  it("keeps terminal when the reconnect resumes inside the grace period", () => {
+    document.documentElement.dataset.mode = "terminal";
+    setStatus("reconnecting");
+    const { rerender } = renderSync("terminal");
+
+    act(() => rerenderTerminal(rerender, "disconnected"));
+    // A reconnect still in progress means the disconnect was not final.
+    act(() => rerenderTerminal(rerender, "reconnecting"));
+    act(() => vi.advanceTimersByTime(RECONNECT_GRACE_MS));
+
+    expect(htmlMode()).toBe("terminal");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("restores default and clears a running intro on disconnect", () => {
