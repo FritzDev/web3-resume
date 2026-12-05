@@ -24,7 +24,9 @@ export function SectionHeading({ id, number, title, command }: SectionHeadingCop
 
   return (
     <div className="sec-h">
-      <span className="sec-n d-only">{number}</span>
+      <span className="sec-n d-only" aria-hidden="true">
+        {number}
+      </span>
       <h2 id={id}>
         <span className="d-only">{title}</span>
         <span className="t-only">

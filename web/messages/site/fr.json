@@ -22,10 +22,6 @@
       "size": "40 × 50 px"
     }
   },
-  "experience": {
-    "number": "01",
-    "command": "cd ~/experience"
-  },
   "notFound": {
     "code": "404",
     "title": "Page introuvable",

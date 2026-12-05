@@ -1427,17 +1427,14 @@ section[id] {
     animation-range: entry 30% cover 40%;
   }
 
-  .xp-co > div:first-child {
-    animation: rise-in linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 80%;
-  }
-
   /* Company names stay put while their roles scroll past. */
   .xp-co > div:first-child {
     position: sticky;
     top: calc(var(--header-h) + var(--space-6));
     align-self: start;
+    animation: rise-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 80%;
   }
 
   [data-mode="terminal"] .tcmd {

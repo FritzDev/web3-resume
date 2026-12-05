@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Education, type EducationCopy } from "@/components/education";
 import { ExperienceSection } from "@/components/experience-section";
@@ -8,30 +7,34 @@ import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
 import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
+import { routing } from "@/i18n/routing";
 
-/** Build the terminal heading command from the kit's navigation, never a literal path. */
-function sectionCommand(content: ResumeContent, href: string): string {
-  const item = content.nav.find((navItem) => navItem.href === href);
+/**
+ * The heading number and terminal command for a section, both derived from the
+ * kit's navigation so the page never keeps a second copy of them.
+ */
+function sectionNav(content: ResumeContent, href: string): { number: string; command: string } {
+  const index = content.nav.findIndex((navItem) => navItem.href === href);
+  const item = content.nav[index];
 
   if (item === undefined) {
     throw new Error(`No navigation entry for ${href}`);
   }
 
-  return `cd ~/${item.terminalPath.replace(/^\.\//, "")}`;
+  return {
+    number: String(index + 1).padStart(2, "0"),
+    command: `cd ~/${item.terminalPath.replace(/^\.\//, "")}`,
+  };
 }
 
 export default async function HomePage() {
   const locale = await getLocale();
-  if (!isLocale(locale)) {
-    notFound();
-  }
-  const [site, hero, ui, experience] = await Promise.all([
+  const [site, hero, ui] = await Promise.all([
     getTranslations("site"),
     getTranslations("site.hero"),
     getTranslations("ui"),
-    getTranslations("site.experience"),
   ]);
-  const content = getResumeContent(locale);
+  const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
 
   const copy: HeroCopy = {
     name: site("name"),
@@ -57,12 +60,13 @@ export default async function HomePage() {
     },
   };
 
+  const experienceNav = sectionNav(content, "#experience");
+
   const expertise: ExpertiseCopy = {
     heading: {
       id: "h-expertise",
-      number: "02",
+      ...sectionNav(content, "#expertise"),
       title: ui("h.sk"),
-      command: sectionCommand(content, "#expertise"),
     },
     groups: content.expertise,
   };
@@ -70,9 +74,8 @@ export default async function HomePage() {
   const education: EducationCopy = {
     heading: {
       id: "h-education",
-      number: "04",
+      ...sectionNav(content, "#education"),
       title: ui("h.ed"),
-      command: sectionCommand(content, "#education"),
     },
     labels: {
       education: ui("eduH"),
@@ -91,9 +94,9 @@ export default async function HomePage() {
         <Hero copy={copy} />
         <ExperienceSection
           companies={content.experience}
-          number={experience("number")}
+          number={experienceNav.number}
           title={ui("h.xp")}
-          command={experience("command")}
+          command={experienceNav.command}
         />
         <Expertise {...expertise} />
         <Education {...education} />

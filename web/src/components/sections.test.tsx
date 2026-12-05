@@ -46,6 +46,8 @@ describe("SectionHeading", () => {
     const { container } = render(<SectionHeading {...expertiseCopy.heading} />);
 
     expect(container.querySelector(".sec-n")?.textContent).toBe("02");
+    // The section number is decoration; the heading carries the name.
+    expect(container.querySelector(".sec-n")?.getAttribute("aria-hidden")).toBe("true");
     expect(container.querySelector("h2")?.id).toBe("h-expertise");
     expect(container.querySelector(".sec-h h2 .d-only")?.textContent).toBe(
       "Sentinel expertise title",
