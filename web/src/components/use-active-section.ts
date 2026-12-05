@@ -1,11 +1,17 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import { activeSectionId, type SectionPosition } from "@/lib/sections";
+import {
+  activeSectionId,
+  isAtPageBottom,
+  isInViewport,
+  type SectionPosition,
+  sectionIdFromHref,
+} from "@/lib/sections";
 
 /**
  * The id of the section under the reading line (a third of the viewport down),
- * or `null` while the visitor is still above the first section.
+ * or `null` while the visitor is still above the first section. A followed
+ * anchor wins while its section is on screen, and the page bottom hands the
+ * highlight to the last section.
  */
 export function useActiveSection(ids: readonly string[]): string | null {
   const [active, setActive] = useState<string | null>(null);
@@ -25,11 +31,20 @@ export function useActiveSection(ids: readonly string[]): string | null {
         }
       }
 
-      // One pixel of slack: fractional scroll positions at the bottom.
-      const atBottom =
-        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      const followed = sectionIdFromHref(window.location.hash);
+      const anchorElement = ids.includes(followed) ? document.getElementById(followed) : null;
+      const anchor =
+        anchorElement && isInViewport(anchorElement.getBoundingClientRect(), window.innerHeight)
+          ? followed
+          : null;
 
-      setActive(activeSectionId(positions, line, atBottom));
+      const atBottom = isAtPageBottom(
+        window.scrollY,
+        window.innerHeight,
+        document.documentElement.scrollHeight,
+      );
+
+      setActive(activeSectionId(positions, line, { anchor, atBottom }));
     };
 
     const schedule = () => {
@@ -41,10 +56,12 @@ export function useActiveSection(ids: readonly string[]): string | null {
     measure();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    window.addEventListener("hashchange", schedule);
 
     return () => {
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      window.removeEventListener("hashchange", schedule);
       if (frame !== null) {
         window.cancelAnimationFrame(frame);
       }

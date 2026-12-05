@@ -135,6 +135,37 @@ test("active section follows the reading line", async ({ page }) => {
   expect(await page.locator('.nav a[href="#github"]').getAttribute("aria-current")).toBeNull();
 });
 
+test("a short last section keeps the link the visitor followed", async ({ page }) => {
+  await page.goto("/en");
+  await waitForHydration(page);
+
+  // Short last sections cannot reach the reading line: clicking one leaves the
+  // page at its bottom with both the target and Contact on screen.
+  await page.evaluate((ids) => {
+    const main = document.querySelector("main");
+    ids.forEach((id, index) => {
+      const section = document.createElement("section");
+      section.id = id;
+      section.style.height = index >= ids.length - 2 ? "18vh" : "60vh";
+      section.textContent = id;
+      main?.append(section);
+    });
+  }, SECTION_IDS);
+
+  const nav = await sectionNavigation(page);
+  await nav.getByRole("link", { name: "Proof of Visit", exact: true }).click();
+
+  expect(new URL(page.url()).hash).toBe("#proof-of-visit");
+  await expect(page.locator('.nav a[href="#proof-of-visit"]')).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  await expect(page.locator('.nav a[href="#contact"]')).not.toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+});
+
 test("phone menu traps focus, closes on Escape and restores focus", async ({ page }) => {
   test.skip(!(await isPhone(page)), "phone layout only");
 
@@ -196,6 +227,7 @@ test("the phone sheet scrolls in phone landscape", async ({ page }) => {
 
 test("header switches to the terminal personality from data-mode alone", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
 
   await expect(page.locator(".brand .d-only")).toBeVisible();
   await expect(page.locator(".brand .t-only")).toBeHidden();
@@ -233,6 +265,7 @@ test("header fits a 360 px phone in both personalities", async ({ page }) => {
 
   for (const mode of ["default", "terminal"] as const) {
     await page.goto(`/fr`);
+    await waitForHydration(page);
     await page.locator("html").evaluate((element, value) => {
       element.setAttribute("data-mode", value);
     }, mode);
@@ -246,6 +279,7 @@ test("header fits a 360 px phone in both personalities", async ({ page }) => {
 
 test("header text keeps 4.5:1 contrast in both personalities", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
 
   const ratios = () =>
     page.evaluate(() => {
@@ -312,6 +346,7 @@ test("reduced motion removes header animations and transitions", async ({ page }
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/en");
+  await waitForHydration(page);
   await page.getByRole("button", { name: "Menu" }).click();
 
   const motion = await page.evaluate(() => {
