@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { LINKEDIN_URL } from "./hero";
+import { LINKEDIN_URL } from "@/lib/links";
 import { type FooterCopy, SiteFooter } from "./site-footer";
 
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;

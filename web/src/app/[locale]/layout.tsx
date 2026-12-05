@@ -8,7 +8,7 @@ import { ModeProvider } from "@/components/mode-provider";
 import { getMessagesForLocale } from "@/i18n/messages";
 import { routing } from "@/i18n/routing";
 import { getSiteUrl } from "@/lib/env";
-import { buildPageMetadata } from "@/lib/seo";
+import { buildLayoutMetadata } from "@/lib/seo";
 import { fontBody, fontDisplay, fontMono } from "../fonts";
 import "../globals.css";
 
@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: LayoutProps): Promise<Metadat
   }
 
   const t = await getTranslations({ locale, namespace: "site" });
-  return buildPageMetadata({
+  return buildLayoutMetadata({
     locale,
     siteUrl: getSiteUrl(),
     title: t("title"),

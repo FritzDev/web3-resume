@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPageMetadata, buildRobots, buildSitemap, OG_IMAGE } from "./seo";
+import { buildHomeMetadata, buildLayoutMetadata, buildRobots, buildSitemap, OG_IMAGE } from "./seo";
 
 const siteUrl = new URL("https://resume.test");
 
@@ -10,9 +10,34 @@ const input = {
   siteName: "Sentinel site",
 } as const;
 
-describe("buildPageMetadata", () => {
+describe("buildLayoutMetadata", () => {
+  it("sets the shared title, description and social card defaults", () => {
+    const metadata = buildLayoutMetadata({ ...input, locale: "fr" });
+
+    expect(metadata.metadataBase?.toString()).toBe("https://resume.test/");
+    expect(metadata.title).toBe(input.title);
+    expect(metadata.description).toBe(input.description);
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      title: input.title,
+      description: input.description,
+      locale: "fr_FR",
+      alternateLocale: ["en_US"],
+    });
+    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", title: input.title });
+  });
+
+  it("claims no canonical URL, so a 404 or a dev page is not the home page", () => {
+    const metadata = buildLayoutMetadata({ ...input, locale: "en" });
+
+    expect(metadata.alternates).toBeUndefined();
+    expect(metadata.openGraph).not.toHaveProperty("url");
+  });
+});
+
+describe("buildHomeMetadata", () => {
   it("points the canonical and hreflang links at the locale's home page", () => {
-    const metadata = buildPageMetadata({ ...input, locale: "fr" });
+    const metadata = buildHomeMetadata({ ...input, locale: "fr" });
 
     expect(metadata.metadataBase?.toString()).toBe("https://resume.test/");
     expect(metadata.title).toBe(input.title);
@@ -30,7 +55,7 @@ describe("buildPageMetadata", () => {
       ["en", "en_US", ["fr_FR"]],
       ["fr", "fr_FR", ["en_US"]],
     ] as const) {
-      const metadata = buildPageMetadata({ ...input, locale });
+      const metadata = buildHomeMetadata({ ...input, locale });
       const image = `https://resume.test${OG_IMAGE.path}`;
 
       expect(metadata.openGraph).toMatchObject({

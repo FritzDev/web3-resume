@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { E2E_SITE_URL } from "./e2e/site";
 
 const PORT = 3100;
 const baseURL = `http://127.0.0.1:${PORT}`;
@@ -44,7 +45,7 @@ export default defineConfig({
       // production deployment never sets this, so the page stays absent there.
       POV_STATES_PAGE: "1",
       // Canonical, sitemap and robots URLs must be absolute and stable across checkouts.
-      SITE_URL: "https://resume.test",
+      SITE_URL: E2E_SITE_URL,
     },
     // Never let a leftover dev or stale server on the e2e port answer these tests.
     reuseExistingServer: false,

@@ -36,6 +36,21 @@ function unsetIfEmpty(value: unknown): unknown {
 
 const optionalText = z.preprocess(unsetIfEmpty, z.string().min(1).optional());
 const optionalHttpUrl = z.preprocess(unsetIfEmpty, z.url({ protocol: /^https?$/ }).optional());
+/**
+ * The site origin must be a bare origin: absolute links are built from it, so a
+ * path would be dropped by `pathUrl` or double up with `metadataBase`.
+ */
+const BARE_ORIGIN_PATTERN = /^https?:\/\/[^/?#]+\/?$/;
+const optionalSiteUrl = z.preprocess(
+  unsetIfEmpty,
+  z
+    .url({ protocol: /^https?$/ })
+    .refine(
+      (value) => BARE_ORIGIN_PATTERN.test(value),
+      "must be a bare origin without a path, query or hash",
+    )
+    .optional(),
+);
 const optionalTokenUri = z.preprocess(
   unsetIfEmpty,
   z
@@ -68,7 +83,7 @@ const optionalChainIds = z.preprocess(
 
 export const envSchema = z.object({
   /** Public origin of the site: canonical links, sitemap.xml and robots.txt. */
-  SITE_URL: optionalHttpUrl,
+  SITE_URL: optionalSiteUrl,
   NEXT_PUBLIC_REOWN_PROJECT_ID: optionalText,
   NEXT_PUBLIC_POV_CHAIN_IDS: optionalChainIds,
   POV_ADMIN: optionalAddress,
@@ -181,11 +196,44 @@ export function getServerEnv(): ServerEnv {
 /** Local fallback so a dev build has absolute URLs before SITE_URL is set. */
 export const DEFAULT_SITE_URL = "http://localhost:3000";
 
+/** Vercel's own host names, used when `SITE_URL` is not configured. */
+const VERCEL_SITE_URL_VARIABLES = ["VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"] as const;
+
 /**
- * The public origin used by canonical links, the sitemap and robots.txt. Reads
- * `SITE_URL` through the same validation as every other variable, so a typo
- * fails the build instead of shipping a broken canonical link.
+ * The public origin used by canonical links, the sitemap and robots.txt.
+ *
+ * Reads only `SITE_URL`, like `parsePovStatesPageFlag`: a malformed unrelated
+ * variable must not stop every page from rendering. A production build that
+ * knows no origin fails instead of shipping localhost URLs to crawlers.
  */
-export function getSiteUrl(source: Record<string, string | undefined> = process.env): URL {
-  return new URL(parseEnv(source).SITE_URL ?? DEFAULT_SITE_URL);
+export function getSiteUrl(
+  source: Record<string, string | undefined> = process.env,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): URL {
+  const parsed = envSchema.shape.SITE_URL.safeParse(source.SITE_URL);
+  if (!parsed.success) {
+    // Parsing a single value has no field path, so name the variable here.
+    throw new EnvValidationError(
+      parsed.error.issues.map((issue) => ({ variable: "SITE_URL", reason: issue.message })),
+    );
+  }
+  if (parsed.data !== undefined) {
+    return new URL(parsed.data);
+  }
+
+  // Vercel publishes bare host names, so its deployments need no SITE_URL.
+  for (const name of VERCEL_SITE_URL_VARIABLES) {
+    const host = source[name]?.trim();
+    if (host !== undefined && host !== "") {
+      return new URL(`https://${host}`);
+    }
+  }
+
+  if (nodeEnv === "production") {
+    throw new EnvValidationError([
+      { variable: "SITE_URL", reason: "is required to build the site's absolute URLs" },
+    ]);
+  }
+
+  return new URL(DEFAULT_SITE_URL);
 }

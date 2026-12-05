@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Contact, type ContactCopy } from "@/components/contact";
 import { Education, type EducationCopy } from "@/components/education";
@@ -14,6 +15,8 @@ import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
 import { DEFAULT_POV_CHAIN_ID, POV_CHAINS } from "@/lib/chains";
+import { getSiteUrl } from "@/lib/env";
+import { buildHomeMetadata } from "@/lib/seo";
 
 /**
  * The heading number, terminal command and label for a section, all derived from
@@ -35,6 +38,20 @@ function sectionNav(
     command: `cd ~/${item.terminalPath.replace(/^\.\//, "")}`,
     label: item.label,
   };
+}
+
+/** The home page owns the canonical URL and the hreflang alternates. */
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const t = await getTranslations("site");
+
+  return buildHomeMetadata({
+    locale: isLocale(locale) ? locale : routing.defaultLocale,
+    siteUrl: getSiteUrl(),
+    title: t("title"),
+    description: t("description"),
+    siteName: t("name"),
+  });
 }
 
 export default async function HomePage() {

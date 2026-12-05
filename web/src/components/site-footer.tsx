@@ -1,4 +1,4 @@
-import { LINKEDIN_URL } from "./hero";
+import { LINKEDIN_URL } from "@/lib/links";
 
 /** Every visible string in the footer, already translated. */
 export type FooterCopy = {

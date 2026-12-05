@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { E2E_SITE_URL } from "./site";
 
 const COPY = {
   en: {
@@ -20,20 +21,14 @@ for (const locale of ["en", "fr"] as const) {
     await page.goto(`/${locale}`);
 
     const copy = COPY[locale];
-    const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
-    expect(canonical).not.toBeNull();
-    const origin = new URL(canonical as string).origin;
-    expect(origin).toMatch(/^https?:\/\//);
+    const canonical = `${E2E_SITE_URL}/${locale}`;
 
     await expect(page).toHaveTitle(copy.title);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
       copy.description,
     );
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      `${origin}/${locale}`,
-    );
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", canonical);
 
     for (const [language, path] of [
       ["en", "/en"],
@@ -42,21 +37,18 @@ for (const locale of ["en", "fr"] as const) {
     ] as const) {
       await expect(page.locator(`link[rel="alternate"][hreflang="${language}"]`)).toHaveAttribute(
         "href",
-        `${origin}${path}`,
+        `${E2E_SITE_URL}${path}`,
       );
     }
 
-    const image = `${origin}/og-image.png`;
+    const image = `${E2E_SITE_URL}/og-image.png`;
 
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", copy.title);
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
       "content",
       copy.description,
     );
-    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
-      "content",
-      `${origin}/${locale}`,
-    );
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical);
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute("content", "website");
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", image);
     await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute(
@@ -79,31 +71,35 @@ for (const locale of ["en", "fr"] as const) {
   });
 }
 
-test("serves sitemap.xml with both locales and their alternates", async ({ request, page }) => {
-  await page.goto("/en");
-  const origin = new URL(
-    (await page.locator('link[rel="canonical"]').getAttribute("href")) as string,
-  ).origin;
+test("keeps the canonical and og:url off routes that are not the home page", async ({ page }) => {
+  // The localized 404.
+  await page.goto("/fr/inconnu");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page introuvable");
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
 
+  // The development gallery, which exists in the Playwright build.
+  await page.goto("/en/dev/pov-states");
+  await expect(page.locator(".pov-gallery")).toBeVisible();
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
+});
+
+test("serves sitemap.xml with both locales and their alternates", async ({ request }) => {
   const response = await request.get("/sitemap.xml");
   expect(response.status()).toBe(200);
   expect(response.headers()["content-type"]).toContain("xml");
 
   const body = await response.text();
   for (const locale of ["en", "fr"]) {
-    expect(body).toContain(`<loc>${origin}/${locale}</loc>`);
+    expect(body).toContain(`<loc>${E2E_SITE_URL}/${locale}</loc>`);
   }
   expect(body).toContain('hreflang="en"');
   expect(body).toContain('hreflang="fr"');
   expect(body).toContain('hreflang="x-default"');
 });
 
-test("serves robots.txt pointing at the sitemap", async ({ request, page }) => {
-  await page.goto("/en");
-  const origin = new URL(
-    (await page.locator('link[rel="canonical"]').getAttribute("href")) as string,
-  ).origin;
-
+test("serves robots.txt pointing at the sitemap", async ({ request }) => {
   const response = await request.get("/robots.txt");
   expect(response.status()).toBe(200);
   expect(response.headers()["content-type"]).toContain("text/plain");
@@ -111,8 +107,8 @@ test("serves robots.txt pointing at the sitemap", async ({ request, page }) => {
   const body = await response.text();
   expect(body).toMatch(/User-Agent: \*/i);
   expect(body).toContain("Allow: /");
-  expect(body).toContain(`Sitemap: ${origin}/sitemap.xml`);
-  expect(body).toContain(`Host: ${origin}`);
+  expect(body).toContain(`Sitemap: ${E2E_SITE_URL}/sitemap.xml`);
+  expect(body).toContain(`Host: ${E2E_SITE_URL}`);
 });
 
 test("serves the static Open Graph image", async ({ request }) => {

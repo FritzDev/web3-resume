@@ -40,18 +40,18 @@ function languageAlternates(siteUrl: URL): Record<string, string> {
 }
 
 /**
- * Title, description, canonical, hreflang, Open Graph and Twitter card for one
- * locale. `siteUrl` is absolute so the tags are complete before Next adds
- * `metadataBase`; every route in the locale layout shares this shape.
+ * Title, description, Open Graph and Twitter tags shared by every route under
+ * the locale layout. No canonical or `og:url` here: those belong to the page
+ * that owns the content, or the 404 and the dev gallery would claim to be the
+ * home page.
  */
-export function buildPageMetadata({
+export function buildLayoutMetadata({
   locale,
   siteUrl,
   title,
   description,
   siteName,
 }: PageMetadataInput): Metadata {
-  const canonical = pathUrl(siteUrl, `/${locale}`);
   const image = pathUrl(siteUrl, OG_IMAGE.path);
   const alternateLocale = routing.locales
     .filter((other) => other !== locale)
@@ -61,16 +61,11 @@ export function buildPageMetadata({
     metadataBase: siteUrl,
     title,
     description,
-    alternates: {
-      canonical,
-      languages: languageAlternates(siteUrl),
-    },
     openGraph: {
       type: "website",
       siteName,
       title,
       description,
-      url: canonical,
       locale: OG_LOCALE[locale],
       alternateLocale,
       images: [
@@ -88,6 +83,25 @@ export function buildPageMetadata({
       description,
       images: [image],
     },
+  };
+}
+
+/**
+ * The home page: the layout's shared tags plus its canonical URL and the
+ * hreflang alternates. `siteUrl` is absolute so the tags are complete before
+ * Next adds `metadataBase`.
+ */
+export function buildHomeMetadata(input: PageMetadataInput): Metadata {
+  const canonical = pathUrl(input.siteUrl, `/${input.locale}`);
+  const layout = buildLayoutMetadata(input);
+
+  return {
+    ...layout,
+    alternates: {
+      canonical,
+      languages: languageAlternates(input.siteUrl),
+    },
+    openGraph: layout.openGraph === null ? undefined : { ...layout.openGraph, url: canonical },
   };
 }
 
