@@ -141,8 +141,15 @@ function toIssue(issue: z.ZodIssue): EnvIssue {
 /**
  * Validate the environment. Pass a source to test it without touching
  * `process.env`.
+ *
+ * A production build must know its Reown project id: without it the connect
+ * buttons would ship disabled. The id is public (it reaches the browser), but
+ * failing here is clearer than a site silently missing its wallet.
  */
-export function parseEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
+export function parseEnv(
+  source: Record<string, string | undefined> = process.env,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): ServerEnv {
   const input: Record<string, string | undefined> = {};
   for (const name of Object.keys(envSchema.shape)) {
     input[name] = source[name];
@@ -152,6 +159,11 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
   const parsed = envSchema.safeParse(input);
   if (!parsed.success) {
     issues.push(...parsed.error.issues.map(toIssue));
+  } else if (nodeEnv === "production" && parsed.data.NEXT_PUBLIC_REOWN_PROJECT_ID === undefined) {
+    issues.push({
+      variable: "NEXT_PUBLIC_REOWN_PROJECT_ID",
+      reason: "is required in a production build; it is public and safe to set in the environment",
+    });
   }
 
   const rpcUrls: Record<number, string> = {};
@@ -191,6 +203,37 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
 /** Validated environment, read once per call. Only use on the server. */
 export function getServerEnv(): ServerEnv {
   return parseEnv();
+}
+
+/**
+ * The public Reown project id, read on its own so a malformed unrelated
+ * variable cannot decide whether the wallet boots. Required in production.
+ */
+export function getReownProjectId(
+  source: Record<string, string | undefined> = process.env,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): string | undefined {
+  const parsed = envSchema.shape.NEXT_PUBLIC_REOWN_PROJECT_ID.safeParse(
+    source.NEXT_PUBLIC_REOWN_PROJECT_ID,
+  );
+  if (!parsed.success) {
+    throw new EnvValidationError([
+      {
+        variable: "NEXT_PUBLIC_REOWN_PROJECT_ID",
+        reason: parsed.error.issues[0]?.message ?? "is invalid",
+      },
+    ]);
+  }
+  if (parsed.data === undefined && nodeEnv === "production") {
+    throw new EnvValidationError([
+      {
+        variable: "NEXT_PUBLIC_REOWN_PROJECT_ID",
+        reason:
+          "is required in a production build; it is public and safe to set in the environment",
+      },
+    ]);
+  }
+  return parsed.data;
 }
 
 /** Local fallback so a dev build has absolute URLs before SITE_URL is set. */

@@ -3,6 +3,8 @@ packages:
 
 allowBuilds:
   '@biomejs/biome': true
+  # Only a version-consistency warning; not needed to install or run AppKit.
+  '@reown/appkit': false
   '@parcel/watcher': true
   '@swc/core': true
   esbuild: true

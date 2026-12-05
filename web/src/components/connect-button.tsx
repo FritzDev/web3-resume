@@ -1,14 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useWallet } from "@/components/wallet-provider";
 
 /**
- * Wallet slot placeholder: milestone M3 passes AppKit's modal opener to the
- * header and the claim card instead. Sharing one function keeps both connect
- * buttons behaving alike (and tested alike) until then.
+ * Wallet slot placeholder for stories and tests that render the card outside a
+ * wallet provider. The live site passes AppKit's modal opener instead.
  */
 export function connectWalletPlaceholder(): void {
-  // Deliberately empty: no wallet is wired yet.
+  // Deliberately empty: no wallet is wired here.
 }
 
 type ConnectButtonProps = {
@@ -16,31 +16,45 @@ type ConnectButtonProps = {
   compact?: boolean;
   block?: boolean;
   className?: string;
-  /**
-   * Wallet slot: milestone M3 passes AppKit's modal opener here. Until then the
-   * button calls `connectWalletPlaceholder`.
-   */
+  /** Overrides the provider's modal opener; used by the phone sheet to close first. */
   onConnect?: () => void;
+  /** Runs before the modal opens, e.g. to close the sheet behind it. */
+  onBeforeOpen?: () => void;
 };
 
 /**
- * The header's connect control. M3 replaces it with the AppKit modal and the
- * connected account chip; the surrounding layout (and its read-only note)
- * stays the same.
+ * The header's connect control. It opens AppKit's modal; until the optional
+ * wallet runtime has loaded (or when its project id is missing) it is disabled
+ * and says why, so the rest of the page never depends on wallet code.
  */
 export function ConnectButton({
   compact = false,
   block = false,
   className,
   onConnect,
+  onBeforeOpen,
 }: ConnectButtonProps) {
   const t = useTranslations("ui");
+  const wallet = useWallet();
+  const action = onConnect ?? wallet.open;
   const classes = ["btn", "btn-primary", "btn-sm", block ? "btn-block" : "", className ?? ""]
     .filter(Boolean)
     .join(" ");
 
+  const handleClick = () => {
+    if (action === null || action === undefined) return;
+    onBeforeOpen?.();
+    action();
+  };
+
   return (
-    <button type="button" className={classes} onClick={onConnect ?? connectWalletPlaceholder}>
+    <button
+      type="button"
+      className={classes}
+      onClick={handleClick}
+      aria-disabled={action === null || action === undefined || undefined}
+      title={action === null || action === undefined ? (wallet.reason ?? undefined) : undefined}
+    >
       {compact ? (
         t("connectShort")
       ) : (

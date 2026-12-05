@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { type CSSProperties, useState } from "react";
 import { ClaimCard, type ClaimCardCopy, useClaimCardCopy } from "@/components/claim-card";
-import { connectWalletPlaceholder } from "@/components/connect-button";
+import { useWallet } from "@/components/wallet-provider";
 import type { ResumeContent } from "@/content/schema";
 import type { PovChain } from "@/lib/chains";
 
@@ -47,6 +47,7 @@ export function ProofOfVisitSection({
   defaultChainId,
 }: ProofOfVisitSectionProps) {
   const [selectedChainId, setSelectedChainId] = useState(defaultChainId);
+  const { open, reason } = useWallet();
   const copy: ClaimCardCopy = useClaimCardCopy(chains, selectedChainId);
   const commandStyle = { "--n": command.length } as CSSProperties;
 
@@ -95,7 +96,8 @@ export function ProofOfVisitSection({
             chains={chains}
             selectedChainId={selectedChainId}
             copy={copy}
-            onConnect={connectWalletPlaceholder}
+            onConnect={open ?? undefined}
+            connectUnavailableReason={open === null ? (reason ?? undefined) : undefined}
             onSelectChain={setSelectedChainId}
           />
         </div>

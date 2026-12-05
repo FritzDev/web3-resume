@@ -68,6 +68,8 @@ Blog, case study pages, admin back office, other NFT features.
 - **Licence:** Reown Community License, not open source in the usual sense. A commercial licence is required above 500 monthly active users or 2.5 million monthly RPC calls. It also requires the notice "Portions © 2025 Reown, Inc. All Rights Reserved", a copy of the licence and Reown branding. Read it before launch.
 - **Fallback:** a custom connect modal built on wagmi 3 hooks, with browser wallets only or with WalletConnect for mobile. WalletConnect has a similar licence with the same thresholds.
 
+**Personality and rendering (5 December 2026).** The root layout reads the wagmi cookie from the request headers and renders `data-mode` in the first HTML, so a reload while connected never flashes the editorial personality. Reading a request header makes `/en`, `/fr` and the 404 render per request instead of being cached at the edge; accepted for a one-page resume whose personality is per visitor, and cheaper than a second cookie parser in a blocking script that has to run before hydration. Revisit if the per-request render ever becomes expensive.
+
 ## 5. Smart contract: `ProofOfVisit`
 
 - ERC-721, non-transferable, following ERC-5192 (`locked` returns `true`).

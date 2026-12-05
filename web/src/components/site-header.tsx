@@ -160,8 +160,8 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
               <LocaleButtons current={locale} onSwitch={switchLocale} />
             </fieldset>
 
-            {/* Wallet slot: ConnectButton is the M3 placeholder; the connected account
-                chip replaces it once AppKit is wired. */}
+            {/* Wallet slot: both buttons open AppKit's modal; the read-only note
+                stays until a connected account chip replaces the pair. */}
             <div className="connect">
               <p className="connect-note only-desk">{t("connectNote")}</p>
               <ConnectButton className="only-desk" />
@@ -229,7 +229,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
             </div>
 
             <div className="sheet-connect only-mob">
-              <ConnectButton block />
+              <ConnectButton block onBeforeOpen={closeSheet} />
               <p className="connect-note">{t("connectNote")}</p>
             </div>
           </div>

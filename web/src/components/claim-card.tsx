@@ -71,6 +71,12 @@ type ClaimCardProps = {
    */
   explorerUrl?: string;
   onConnect?: () => void;
+  /**
+   * Why the connect action is unavailable, from the wallet provider. When set,
+   * the primary button is `aria-disabled` and titled, like the header's button,
+   * instead of silently doing nothing.
+   */
+  connectUnavailableReason?: string;
   onSwitchChain?: () => void;
   onSelectChain?: (chainId: number) => void;
   onClaim?: () => void;
@@ -105,6 +111,7 @@ export function ClaimCard({
   tokenId,
   explorerUrl,
   onConnect,
+  connectUnavailableReason,
   onSwitchChain,
   onSelectChain,
   onClaim,
@@ -159,6 +166,8 @@ export function ClaimCard({
             type="button"
             className="btn btn-primary"
             onClick={onConnect ?? connectWalletPlaceholder}
+            aria-disabled={connectUnavailableReason === undefined ? undefined : true}
+            title={connectUnavailableReason}
           >
             {copy.connect}
           </button>
