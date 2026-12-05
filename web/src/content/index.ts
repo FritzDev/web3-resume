@@ -5,8 +5,8 @@ import { type ResumeContent, resumeContentSchema } from "./schema";
 
 /**
  * Structured copy for the resume sections, typed by `resumeContentSchema`.
- * Parsed once per server process; a malformed kit file fails at startup rather
- * than halfway through a render.
+ * Parsed on first import, so a malformed kit file fails before the first render
+ * that reads it; `content.test.ts` catches it in CI without waiting for a build.
  */
 const contentByLocale: Record<Locale, ResumeContent> = {
   en: resumeContentSchema.parse(en),

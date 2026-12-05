@@ -9,6 +9,9 @@ test("renders the English placeholder with a usable GitHub link", async ({ page 
   expect(response?.status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Portfolio under construction");
+  // Whose résumé this is must survive on the page, not only in the <title>.
+  await expect(page.locator(".placeholder-eyebrow")).toHaveText("François Grignon");
+  await expect(page.locator(".placeholder-role")).toHaveText("Backend & Blockchain Engineer");
 
   const link = page.getByRole("link", { name: "Follow the project on GitHub" });
   await expect(link).toBeVisible();

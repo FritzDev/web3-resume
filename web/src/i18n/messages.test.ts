@@ -39,6 +39,12 @@ describe("message files", () => {
     expect(sortedLeaves(siteFr)).toEqual(sortedLeaves(siteEn));
   });
 
+  it.each(["en", "fr"] as const)("reserves the site namespace in the kit's %s.json", (locale) => {
+    // `getMessagesForLocale` spreads the kit's catalog and then sets `site`, which would
+    // silently replace kit copy that gained a top-level `site` key.
+    expect(Object.keys(locale === "en" ? en : fr)).not.toContain("site");
+  });
+
   it.each(["en", "fr"] as const)("copies the kit's %s.json verbatim", (locale) => {
     const messageFile = readFileSync(
       new URL(`../../messages/${locale}.json`, import.meta.url),

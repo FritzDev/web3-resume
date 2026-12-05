@@ -69,3 +69,14 @@ test("renders the translated 404 for an unknown path inside a locale", async ({ 
     "/fr",
   );
 });
+
+test("treats a dotted path as a page, not a static file", async ({ page }) => {
+  // The middleware used to skip every path with a dot, so /foo.bar reached the framework's
+  // unlocalized 404 shell instead of the localized page.
+  const response = await page.goto("/foo.bar");
+
+  expect(new URL(page.url()).pathname).toBe("/en/foo.bar");
+  expect(response?.status()).toBe(404);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+});

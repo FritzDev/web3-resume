@@ -37,12 +37,16 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
     notFound();
   }
 
+  const { site: siteMessages } = getMessagesForLocale(locale);
+
   return (
     <html lang={locale} data-mode="default" className={fontVariables}>
       <body>
         <ModeProvider>
           <div className="site">
-            <NextIntlClientProvider locale={locale} messages={getMessagesForLocale(locale)}>
+            {/* Only the `site` copy goes to the client provider: the kit's catalog is large
+                and no client component reads it yet. Widen this as they arrive. */}
+            <NextIntlClientProvider locale={locale} messages={{ site: siteMessages }}>
               {children}
             </NextIntlClientProvider>
           </div>
