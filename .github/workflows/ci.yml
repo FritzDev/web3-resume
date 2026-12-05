@@ -50,6 +50,9 @@ jobs:
         env:
           # A production build refuses to guess its public origin.
           SITE_URL: https://resume.test
+          # Public test value: no real Reown project is contacted until a wallet
+          # modal opens, and the end-to-end tests never connect one.
+          NEXT_PUBLIC_REOWN_PROJECT_ID: ci-public-test-project-id
 
       - name: Install Playwright browsers
         run: pnpm -C web exec playwright install --with-deps chromium

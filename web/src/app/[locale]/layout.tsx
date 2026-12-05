@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { DevModeToggle } from "@/components/dev-mode-toggle";
 import { ModeProvider } from "@/components/mode-provider";
+import { WalletProvider } from "@/components/wallet-provider";
 import { getMessagesForLocale } from "@/i18n/messages";
 import { routing } from "@/i18n/routing";
-import { getSiteUrl } from "@/lib/env";
+import { getPovChainSetup } from "@/lib/chains/registry";
+import { getReownProjectId, getSiteUrl } from "@/lib/env";
 import { buildLayoutMetadata } from "@/lib/seo";
+import { modeFromWagmiCookie } from "@/lib/wallet/server";
 import { fontBody, fontDisplay, fontMono } from "../fonts";
 import "../globals.css";
 
@@ -46,11 +50,18 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   }
 
   const { site: siteMessages, ui: uiMessages } = getMessagesForLocale(locale);
+  const cookie = (await headers()).get("cookie");
+  const projectId = getReownProjectId() ?? null;
+  const { chains } = getPovChainSetup();
+  const siteUrl = getSiteUrl();
+  // The cookie drives the server-rendered personality, so a reload while
+  // connected never repaints the page from editorial to terminal.
+  const initialMode = projectId === null ? "default" : modeFromWagmiCookie(cookie);
 
   return (
-    <html lang={locale} data-mode="default" className={fontVariables}>
+    <html lang={locale} data-mode={initialMode} className={fontVariables}>
       <body>
-        <ModeProvider>
+        <ModeProvider initialMode={initialMode}>
           {/* First in the tab order, for keyboard and screen-reader visitors. Outside
               `.site` so its fixed position is not tied to the size container. */}
           <a className="skip-link" href="#main">
@@ -58,14 +69,24 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
           </a>
           {/* #top lives on the hero section (the header brand links to it). */}
           <div className="site">
-            {/* The header is the first client component. It reads `ui` and `site`; widen this
-                as more client components arrive instead of shipping the whole kit catalog. */}
-            <NextIntlClientProvider
-              locale={locale}
-              messages={{ site: siteMessages, ui: uiMessages }}
+            <WalletProvider
+              projectId={projectId}
+              chains={chains}
+              cookies={cookie}
+              initialMode={initialMode}
+              siteUrl={siteUrl.origin}
+              appName={siteMessages.name}
+              appDescription={siteMessages.description}
             >
-              {children}
-            </NextIntlClientProvider>
+              {/* The header is the first client component. It reads `ui` and `site`; widen this
+                  as more client components arrive instead of shipping the whole kit catalog. */}
+              <NextIntlClientProvider
+                locale={locale}
+                messages={{ site: siteMessages, ui: uiMessages }}
+              >
+                {children}
+              </NextIntlClientProvider>
+            </WalletProvider>
           </div>
           {process.env.NODE_ENV !== "production" ? <DevModeToggle /> : null}
         </ModeProvider>

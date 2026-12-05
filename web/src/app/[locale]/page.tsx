@@ -14,7 +14,7 @@ import { buildSampleGitHubSummary } from "@/content/github-sample";
 import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
-import { DEFAULT_POV_CHAIN_ID, POV_CHAINS } from "@/lib/chains";
+import { getPovChainSetup } from "@/lib/chains/registry";
 import { getSiteUrl } from "@/lib/env";
 import { buildHomeMetadata } from "@/lib/seo";
 
@@ -65,6 +65,7 @@ export default async function HomePage() {
     getTranslations("site.contact"),
   ]);
   const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
+  const { chains, defaultChainId } = getPovChainSetup();
 
   const copy: HeroCopy = {
     name: site("name"),
@@ -223,8 +224,8 @@ export default async function HomePage() {
           command={proofNav.command}
           lede={ui("povLede")}
           artNote={ui("povArtNote")}
-          chains={POV_CHAINS}
-          defaultChainId={DEFAULT_POV_CHAIN_ID}
+          chains={chains}
+          defaultChainId={defaultChainId}
         />
         <Contact copy={contactCopy} />
       </main>

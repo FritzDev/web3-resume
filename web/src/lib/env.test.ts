@@ -4,6 +4,7 @@ import {
   DEFAULT_SITE_URL,
   EnvValidationError,
   envSchema,
+  getReownProjectId,
   getSiteUrl,
   parseEnv,
   parsePovStatesPageFlag,
@@ -14,9 +15,10 @@ const INVALID_VALUE = "zzz";
 function expectRejection(
   source: Record<string, string | undefined>,
   variable: string,
+  nodeEnv?: string,
 ): EnvValidationError {
   try {
-    parseEnv(source);
+    parseEnv(source, nodeEnv);
   } catch (error) {
     expect(error).toBeInstanceOf(EnvValidationError);
     const rejection = error as EnvValidationError;
@@ -29,6 +31,28 @@ function expectRejection(
 describe("parseEnv", () => {
   it("accepts an empty environment", () => {
     expect(parseEnv({})).toEqual({ rpcUrls: {} });
+  });
+
+  it("requires the Reown project id only in production", () => {
+    expect(parseEnv({}, "development")).toEqual({ rpcUrls: {} });
+    expect(parseEnv({ NEXT_PUBLIC_REOWN_PROJECT_ID: "public-test-id" }, "production")).toEqual({
+      NEXT_PUBLIC_REOWN_PROJECT_ID: "public-test-id",
+      rpcUrls: {},
+    });
+
+    const error = expectRejection({}, "NEXT_PUBLIC_REOWN_PROJECT_ID", "production");
+    expect(error.message).not.toContain("public-test-id");
+  });
+
+  it("reads the public Reown project id on its own, trimming an empty value", () => {
+    expect(getReownProjectId({}, "development")).toBeUndefined();
+    expect(
+      getReownProjectId({ NEXT_PUBLIC_REOWN_PROJECT_ID: "  " }, "development"),
+    ).toBeUndefined();
+    expect(
+      getReownProjectId({ NEXT_PUBLIC_REOWN_PROJECT_ID: " public-test-id " }, "development"),
+    ).toBe("public-test-id");
+    expect(() => getReownProjectId({}, "production")).toThrow(EnvValidationError);
   });
 
   it("treats empty and whitespace-only values as unset", () => {
