@@ -30,22 +30,24 @@ test("sets no locale cookie, as the privacy note promises", async ({ page, conte
   expect(await context.cookies()).toEqual([]);
 });
 
-test("serves the English placeholder at /en", async ({ page }) => {
+test("serves the English hero at /en", async ({ page }) => {
   const response = await page.goto("/en");
 
   expect(response?.status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Portfolio under construction");
-  await expect(page.getByRole("link", { name: "Follow the project on GitHub" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
+  await expect(page.locator(".eyebrow")).toHaveText("Backend & Blockchain Engineer");
+  await expect(page.locator(".pitch")).toContainText("7+ years of experience");
 });
 
-test("serves the French placeholder at /fr", async ({ page }) => {
+test("serves the French hero at /fr", async ({ page }) => {
   const response = await page.goto("/fr");
 
   expect(response?.status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Portfolio en construction");
-  await expect(page.getByRole("link", { name: "Suivre le projet sur GitHub" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
+  await expect(page.locator(".eyebrow")).toHaveText("Ingénieur Backend & Blockchain");
+  await expect(page.locator(".pitch")).toContainText("7+ ans d’expérience");
   await expect(page.locator("footer")).toContainText(
     "Portions © 2025 Reown, Inc. All Rights Reserved.",
   );

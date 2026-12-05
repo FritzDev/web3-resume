@@ -3,19 +3,18 @@ import { expect, test } from "@playwright/test";
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_PATTERN = /(?:\+?\d[\s().-]?){9,}\d/;
 
-test("renders the English placeholder with a usable GitHub link", async ({ page }) => {
+test("renders the English hero and keeps the Reown notice in the footer", async ({ page }) => {
   const response = await page.goto("/en");
 
   expect(response?.status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Portfolio under construction");
-  // Whose résumé this is must survive on the page, not only in the <title>.
-  await expect(page.locator(".placeholder-eyebrow")).toHaveText("François Grignon");
-  await expect(page.locator(".placeholder-role")).toHaveText("Backend & Blockchain Engineer");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
+  await expect(page.locator(".eyebrow")).toHaveText("Backend & Blockchain Engineer");
+  await expect(page.locator(".pitch")).toContainText("7+ years of experience");
 
-  const link = page.getByRole("link", { name: "Follow the project on GitHub" });
-  await expect(link).toBeVisible();
-  const box = await link.boundingBox();
+  const contact = page.locator(".hero .cta").getByRole("link", { name: "Contact me" });
+  await expect(contact).toBeVisible();
+  const box = await contact.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 
   await expect(page.locator("footer")).toContainText(
@@ -65,13 +64,13 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
 
       const body = getComputedStyle(document.body);
       const bodyBackground = parse(body.backgroundColor);
-      const lead = document.querySelector(".placeholder-lead");
+      const pitch = document.querySelector(".pitch");
       const button = document.querySelector("a.btn");
-      if (!lead || !button) throw new Error("missing placeholder elements");
+      if (!pitch || !button) throw new Error("missing hero elements");
 
       return {
         body: ratio(parse(body.color), bodyBackground),
-        lead: ratio(parse(getComputedStyle(lead).color), bodyBackground),
+        pitch: ratio(parse(getComputedStyle(pitch).color), bodyBackground),
         button: ratio(
           parse(getComputedStyle(button).color),
           parse(getComputedStyle(button).backgroundColor),
@@ -115,12 +114,11 @@ test.describe("reduced motion", () => {
   test("shows the final state without a transition", async ({ page }) => {
     await page.goto("/en");
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Portfolio under construction",
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
 
     const durations = await page
       .locator("a.btn")
+      .first()
       .evaluate((element) => getComputedStyle(element).transitionDuration);
 
     for (const duration of durations.split(",")) {
