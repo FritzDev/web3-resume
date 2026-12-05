@@ -1,0 +1,396 @@
+{
+  "_note": "Copy extracted from the prototype. Chain-specific strings in proofOfVisit were rendered with chain = Base; swap the chain name in code. Values marked sample are placeholders.",
+  "ui": {
+    "navLabel": "Sections",
+    "langLabel": "Langue",
+    "language": "Langue",
+    "menu": "Menu",
+    "nav": [
+      "Expérience",
+      "Compétences",
+      "GitHub",
+      "Formation",
+      "Proof of Visit",
+      "Contact"
+    ],
+    "paths": [
+      "experience",
+      "competences",
+      "github",
+      "formation",
+      "proof-of-visit",
+      "contact"
+    ],
+    "connect": "Connecter un wallet",
+    "connectShort": "Connecter",
+    "connectNote": "Lecture seule : lit uniquement votre adresse",
+    "title": "Ingénieur Backend & Blockchain",
+    "pitch": "Ingénieur Backend & Blockchain, 7+ ans d’expérience dont 5 chez Chiliz. Équipe Core Protocol : client EVM en Go, system contracts et audits de sécurité. En recherche de nouveaux défis techniques.",
+    "locationLabel": "Localisation :",
+    "contact": "Me contacter",
+    "newTab": "(nouvel onglet)",
+    "photoAlt": "Portrait de François Grignon",
+    "photoAltPx": "Portrait de François Grignon en pixel art",
+    "aboutFile": "a-propos.md",
+    "comment": "wallet connecté · lecture seule · rien à signer ici",
+    "accountMenu": "Menu du compte",
+    "status": "statut",
+    "connected": "connecté",
+    "address": "adresse",
+    "network": "réseau",
+    "access": "accès",
+    "readOnly": "lecture seule",
+    "copy": "Copier l’adresse",
+    "disconnect": "Se déconnecter",
+    "mTitle": "Connecter un wallet",
+    "close": "Fermer",
+    "mNote": "La connexion lit uniquement l’adresse de votre wallet. Aucune transaction, aucun frais.",
+    "mFoot": "Pas de wallet ? Tout le site reste lisible sans.",
+    "allWallets": "Tous les wallets",
+    "installed": "Installé",
+    "qr": "QR code",
+    "continueIn": "Continuez dans",
+    "acceptReq": "Acceptez la demande de connexion dans votre wallet.",
+    "cancel": "Annuler",
+    "declined": "Connexion refusée",
+    "declinedBody": "Aucun souci : le site fonctionne de la même façon sans wallet.",
+    "retry": "Réessayer",
+    "otherWallet": "Choisir un autre wallet",
+    "bootTitle": "PASSAGE EN MODE TERMINAL",
+    "skip": "Passer",
+    "h": {
+      "xp": "Expérience",
+      "sk": "Compétences techniques",
+      "ed": "Formation, langues & centres d’intérêt"
+    },
+    "sampleData": "Données d’exemple · remplacées par les données GitHub",
+    "viewProfile": "Voir le profil",
+    "mainLangs": "Langages principaux",
+    "contrib": "Contributions sur les 12 derniers mois",
+    "calAlt": "Calendrier des contributions sur 12 mois (données d’exemple)",
+    "less": "Moins",
+    "more": "Plus",
+    "repos": "Dépôts",
+    "phRepo": "NOM PROVISOIRE",
+    "descPh": "[Description issue de GitHub]",
+    "updated": "Mis à jour",
+    "source": "Code source",
+    "open": "Ouvrir",
+    "eduH": "Formation",
+    "langH": "Langues",
+    "intH": "Centres d’intérêt",
+    "povLede": "Laissez une trace de votre passage : un NFT gratuit qui montre que votre wallet est passé par ici. Entièrement facultatif, même image pour tout le monde.",
+    "povArtNote": "Le visuel reçu par chaque visiteur. 8 bits, carré, style terminal.",
+    "ctLede": "Recruteur ou client potentiel ? Parlez-moi du poste ou du projet, je vous réponds rapidement.",
+    "ctOr": "Vous préférez LinkedIn ? Écrivez-moi là-bas.",
+    "fName": "Nom",
+    "fEmail": "E-mail",
+    "fReason": "Motif",
+    "fMsg": "Message",
+    "phName": "Votre nom",
+    "phEmail": "vous@entreprise.com",
+    "phMsg": "Quelques lignes sur le poste ou le projet",
+    "reasons": [
+      "Offre d’emploi",
+      "Mission freelance",
+      "Autre"
+    ],
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "allReq": "Tous les champs sont obligatoires.",
+    "errT": "Votre message n’a pas pu être envoyé.",
+    "errB": " Réessayez dans un instant, ou contactez-moi sur LinkedIn.",
+    "okT": "Message envoyé",
+    "okB": "Merci ! Je vous réponds rapidement.",
+    "another": "Envoyer un autre message",
+    "privH": "Confidentialité",
+    "priv": "Aucun cookie, aucun suivi. Connecter un wallet lit uniquement son adresse publique, qui n’est pas conservée. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire servent uniquement à vous répondre."
+  },
+  "nav": [
+    {
+      "label": "Expérience",
+      "href": "#experience",
+      "terminalPath": "./experience"
+    },
+    {
+      "label": "Compétences",
+      "href": "#expertise",
+      "terminalPath": "./competences"
+    },
+    {
+      "label": "GitHub",
+      "href": "#github",
+      "terminalPath": "./github"
+    },
+    {
+      "label": "Formation",
+      "href": "#education",
+      "terminalPath": "./formation"
+    },
+    {
+      "label": "Proof of Visit",
+      "href": "#proof-of-visit",
+      "terminalPath": "./proof-of-visit"
+    },
+    {
+      "label": "Contact",
+      "href": "#contact",
+      "terminalPath": "./contact"
+    }
+  ],
+  "experience": [
+    {
+      "company": "Chiliz",
+      "meta": "Lyon (100 % télétravail) · septembre 2021 – aujourd’hui",
+      "roles": [
+        {
+          "title": "Ingénieur Blockchain, équipe Core Protocol",
+          "period": "janvier 2026 – aujourd’hui",
+          "bullets": [
+            "Contribution au client de la Chiliz Chain (Go, fork de BSC, PoSA).",
+            "Évolution des system contracts (gouvernance, staking, validateurs).",
+            "Coordination de deux audits Halborn (system contracts, Fan Tokens).",
+            "Synchro upstream automatisée par agents LLM (tri des releases BSC)."
+          ]
+        },
+        {
+          "title": "Ingénieur Blockchain, équipe dApps",
+          "period": "juillet 2023 – décembre 2025",
+          "bullets": [
+            "Indexeur EVM multi-chaînes et décodeur d’événements maison (API, SNS/SQS) pour Socios.com et les équipes internes.",
+            "API interne pilotant Fireblocks (transferts, déploiement de contrats, actions on-chain, vaults), partagée entre équipes.",
+            "Maintenance de la dApp Governance ; bridge LayerZero (Next.js).",
+            "Smart contracts en production (Solidity, Foundry) ; apps déployées sur AWS, Docker et Kubernetes (ArgoCD)."
+          ]
+        },
+        {
+          "title": "Lead Développeur",
+          "period": "septembre 2021 – juin 2023",
+          "bullets": [
+            "Tech lead d’une équipe de 6 (2 devs, QA, PO, manager) sur le back et le front : paiements (on-ramp) et détection de fraude pour Socios.com (1,5M+ utilisateurs).",
+            "Conception de services backend et d’API REST en PHP/Symfony avec PostgreSQL, déployés sur AWS avec Docker et Kubernetes."
+          ]
+        }
+      ]
+    },
+    {
+      "company": "Smile",
+      "meta": "ESN · Lille · 2019 – 2021",
+      "roles": [
+        {
+          "title": "Développeur Backend",
+          "period": "",
+          "bullets": [
+            "Backends PHP/Symfony pour Eqiom, Illicado et Disruptual.",
+            "R&D Docker et Kubernetes avec le pôle innovation en intercontrat."
+          ]
+        }
+      ]
+    },
+    {
+      "company": "Mavoco",
+      "meta": "Klagenfurt · 2019",
+      "roles": [
+        {
+          "title": "Développeur Web",
+          "period": "",
+          "bullets": [
+            "Développement de modules côté client et d’API REST en PHP."
+          ]
+        }
+      ]
+    }
+  ],
+  "expertise": [
+    {
+      "name": "Blockchain & Web3",
+      "items": [
+        "Go",
+        "Solidity",
+        "Foundry",
+        "Hardhat",
+        "Viem",
+        "Ethers.js",
+        "LayerZero",
+        "Fireblocks",
+        "DFNS",
+        "Geth/BSC",
+        "consensus PoSA",
+        "EVM",
+        "sécurité des smart contracts"
+      ]
+    },
+    {
+      "name": "Backend & architecture",
+      "items": [
+        "TypeScript (Node.js & NestJS)",
+        "PHP (Symfony)",
+        "PostgreSQL",
+        "API REST & GraphQL",
+        "files de messages (SQS & BullMQ)"
+      ]
+    },
+    {
+      "name": "DevOps & Cloud",
+      "items": [
+        "GitHub",
+        "Docker",
+        "Kubernetes",
+        "ArgoCD",
+        "AWS",
+        "Vercel",
+        "Datadog"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "a": "Bachelor Informatique & Réseaux",
+      "b": "Lycée Privé Saint Joseph · 2015–2016"
+    },
+    {
+      "a": "BTS Informatique & Réseaux",
+      "b": "Lycée Privé Saint Joseph · 2013–2015"
+    }
+  ],
+  "languages": [
+    {
+      "a": "Français",
+      "b": "Langue maternelle"
+    },
+    {
+      "a": "Anglais",
+      "b": "Professionnel"
+    }
+  ],
+  "interests": [
+    {
+      "a": "Sport",
+      "b": "VTT, escalade, badminton, airsoft"
+    },
+    {
+      "a": "Tech",
+      "b": "Impression 3D, code, nouvelles technologies"
+    }
+  ],
+  "proofOfVisitFacts": [
+    {
+      "a": "Gratuit",
+      "b": "Vous signez un message, je paie le gas."
+    },
+    {
+      "a": "Non transférable",
+      "b": "Il reste dans le wallet qui l’a réclamé."
+    },
+    {
+      "a": "Un par wallet",
+      "b": "Un seul par wallet et par chaîne."
+    },
+    {
+      "a": "Chiliz Chain ou Base",
+      "b": "Vous choisissez où il est minté."
+    }
+  ],
+  "proofOfVisit": {
+    "artAlt": "Visuel Proof of Visit : un monogramme « FG » en pixels sur un écran de terminal sombre",
+    "sub": "Gratuit · Non transférable · Un par wallet et par chaîne",
+    "chooseChain": "Chaîne",
+    "connect": "Connecter un wallet",
+    "discT": "Connectez un wallet pour réclamer",
+    "discB": " La connexion lit uniquement votre adresse. Vous choisissez ensuite Chiliz Chain ou Base.",
+    "wrongT": "Mauvais réseau",
+    "wrongB": " Votre wallet est sur Ethereum. Passez sur Base pour réclamer.",
+    "switchTo": "Passer sur Base",
+    "freeBadge": "Gratuit : je paie le gas",
+    "readyHint": "Vous signez seulement un message. Ce n’est pas une transaction et cela ne vous coûte rien.",
+    "claimFree": "Réclamer gratuitement",
+    "stSign": "Signer le message",
+    "stMint": "Mint sur Base",
+    "stDone": "Terminé",
+    "stSigned": "Message signé",
+    "stMinting": "Mint en cours sur Base…",
+    "sigMsg": "fg-resume vous demande de signer :\nRéclamer Proof of Visit sur Base\nWallet : 0x7a3F…91cB\nNonce : 8f3a…c2 (exemple)",
+    "signHint": "Ouvrez votre wallet et signez le message. Pas de gas, pas de transaction.",
+    "cancel": "Annuler",
+    "rejT": "Signature annulée",
+    "rejB": " Rien n’a été envoyé ni facturé.",
+    "tryAgain": "Réessayer",
+    "sample": "exemple",
+    "mintHint": "Je paie le gas. Cela prend généralement quelques secondes.",
+    "tokenLabel": "Token",
+    "sampleNum": "numéro d’exemple",
+    "claimedB": "Minté sur Base. Merci de votre visite !",
+    "viewOn": "Voir sur",
+    "newTab": "(nouvel onglet)",
+    "alrT": "Déjà réclamé",
+    "alrB": " Ce wallet détient déjà Proof of Visit #0042 (exemple) sur Base.",
+    "claimOther": "Réclamer plutôt sur Chiliz Chain",
+    "rateT": "Trop de requêtes",
+    "rateB": " Patientez 30 secondes, puis réessayez.",
+    "rateBtn": "Réessayer dans 30 s",
+    "dayT": "Limite quotidienne atteinte",
+    "dayB": " Les réclamations gratuites du jour sont épuisées. Revenez demain.",
+    "errT": "Une erreur est survenue",
+    "errB": " La réclamation n’a pas abouti et rien n’a été facturé.",
+    "retry": "Réessayer"
+  },
+  "github": {
+    "username": "FritzDev",
+    "sampleLanguages": [
+      {
+        "name": "Solidity",
+        "pct": "38%"
+      },
+      {
+        "name": "TypeScript",
+        "pct": "34%"
+      },
+      {
+        "name": "Go",
+        "pct": "18%"
+      },
+      {
+        "name": "PHP",
+        "pct": "10%"
+      }
+    ],
+    "repositories": [
+      {
+        "name": "PepperFighter",
+        "language": "Solidity",
+        "placeholderName": false,
+        "url": "https://github.com/FritzDev/PepperFighter"
+      },
+      {
+        "name": "etoile-gym",
+        "language": "TypeScript",
+        "placeholderName": false,
+        "url": "https://github.com/FritzDev/etoile-gym"
+      },
+      {
+        "name": "resume-website",
+        "language": "TypeScript",
+        "placeholderName": true,
+        "url": "https://github.com/FritzDev/resume-website"
+      },
+      {
+        "name": "proof-of-visit-contract",
+        "language": "Solidity",
+        "placeholderName": true,
+        "url": "https://github.com/FritzDev/proof-of-visit-contract"
+      }
+    ]
+  },
+  "contactReasons": [
+    "job",
+    "freelance",
+    "other"
+  ],
+  "bootLines": [
+    "poignée de main wallet",
+    "adresse 0x7a3F…91cB",
+    "réseau Chiliz Chain",
+    "chargement du profil terminal",
+    "portrait → 8 bits"
+  ]
+}
