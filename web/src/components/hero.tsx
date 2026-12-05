@@ -67,8 +67,10 @@ function LinkedinArrow() {
 /**
  * The hero in both personalities. Both layouts are in the markup and CSS shows
  * the one that matches `data-mode` on <html>, so a reload while connected never
- * flashes the editorial layout. The terminal portrait layers are static here:
- * their entry animation belongs to the terminal-mode issue.
+ * flashes the editorial layout. Only the default portrait is preloaded: both
+ * layouts are in the DOM, so a second priority image would compete for the LCP.
+ * The terminal portrait layers and the `reveal` wrappers are static here: their
+ * entry animation belongs to the terminal-mode issue.
  */
 export function Hero({ copy }: { copy: HeroCopy }) {
   return (
@@ -134,7 +136,7 @@ export function Hero({ copy }: { copy: HeroCopy }) {
             <div className="term">
               <div className="reveal">
                 <Prompt>{copy.commands.whoami}</Prompt>
-                <h1 id="hero-name-t" className="t-name">
+                <h1 className="t-name">
                   <span className="type">{copy.name}</span>
                   <span className="caret" aria-hidden="true" />
                 </h1>
@@ -185,7 +187,9 @@ export function Hero({ copy }: { copy: HeroCopy }) {
                   width={400}
                   height={500}
                   sizes="(max-width: 760px) 200px, 35vw"
-                  priority
+                  loading="lazy"
+                  fetchPriority="high"
+                  unoptimized
                 />
                 <Image
                   className="l-mid"
@@ -195,6 +199,8 @@ export function Hero({ copy }: { copy: HeroCopy }) {
                   width={400}
                   height={500}
                   sizes="(max-width: 760px) 200px, 35vw"
+                  loading="lazy"
+                  unoptimized
                 />
                 <Image
                   className="l-sharp"

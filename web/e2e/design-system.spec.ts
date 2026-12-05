@@ -67,6 +67,14 @@ test("terminal personality switches palette, fonts and corners", async ({ page }
     () => getComputedStyle(document.body, "::after").backgroundImage,
   );
   expect(scanlines).toContain("repeating-linear-gradient");
+
+  // `.t-name` must win over `.hero h1`: the terminal name is mono bold, not the editorial rule.
+  const terminalName = await page.evaluate(() => {
+    const style = getComputedStyle(document.querySelector(".hero .t-name") as HTMLElement);
+    return { family: style.fontFamily.toLowerCase(), weight: style.fontWeight };
+  });
+  expect(terminalName.family).toContain("jetbrains");
+  expect(terminalName.weight).toBe("700");
 });
 
 test("the dev-only personality toggle is absent from a production build", async ({ page }) => {
@@ -89,7 +97,8 @@ test("French accents resolve in the three self-hosted families", async ({ page }
     const families = {
       display: familyOf(".hero h1"),
       body: familyOf("body"),
-      // The terminal layout is in the DOM in default mode, so --font-mono resolves there.
+      // The terminal layout is in the DOM in default mode and `.t-name` sets --font-mono,
+      // so the mono family resolves without switching personality.
       mono: familyOf(".t-name"),
     };
 
@@ -101,6 +110,9 @@ test("French accents resolve in the three self-hosted families", async ({ page }
 
     return { families, counts };
   }, ACCENTS);
+
+  // Without the cascade fix `.t-name` lost to `.hero h1` and this read Newsreader.
+  expect(loaded.families.mono.toLowerCase()).toContain("jetbrains");
 
   for (const key of ["display", "body", "mono"]) {
     expect(loaded.families[key as keyof typeof loaded.families]).not.toBe("");

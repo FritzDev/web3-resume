@@ -310,7 +310,7 @@ svg {
   background: currentColor;
 }
 
-.hero h1 {
+.hero-default h1 {
   margin: var(--space-5) 0 var(--space-6);
   font-family: var(--font-display);
   font-size: var(--fs-hero);
@@ -529,7 +529,7 @@ svg {
     order: -1;
   }
 
-  .hero h1 {
+  .hero-default h1 {
     margin: var(--space-3) 0 var(--space-4);
   }
 
