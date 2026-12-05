@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ContactMessage } from "@/lib/contact";
 import { Contact, type ContactCopy } from "./contact";
@@ -220,14 +220,16 @@ describe("Contact", () => {
     expect(panel.textContent).toContain(copy.success.body);
     expect(screen.queryByRole("button", { name: copy.send })).toBeNull();
     expect(panel.querySelector(".done-ico")).not.toBeNull();
-    expect(document.activeElement).toBe(panel);
+    await waitFor(() => expect(document.activeElement).toBe(panel));
 
     fireEvent.click(screen.getByRole("button", { name: copy.success.another }));
 
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: copy.send })).toBeTruthy();
     expect((screen.getByLabelText(copy.labels.name) as HTMLInputElement).value).toBe("");
-    expect(document.activeElement).toBe(screen.getByLabelText(copy.labels.name));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText(copy.labels.name)),
+    );
     expect((screen.getByLabelText("Sentinel job reason") as HTMLInputElement).checked).toBe(true);
   });
 
@@ -242,7 +244,7 @@ describe("Contact", () => {
     expect(alert.textContent).toContain(copy.error.title);
     expect(alert.textContent).toContain(copy.error.body.trim());
     expect(alert.className).toContain("n-err");
-    expect(document.activeElement).toBe(alert);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
 
     expect((screen.getByLabelText(copy.labels.name) as HTMLInputElement).value).toBe(
       "Sentinel visitor",
