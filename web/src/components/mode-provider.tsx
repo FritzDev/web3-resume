@@ -26,15 +26,28 @@ type ModeProviderProps = {
   initialMode?: Mode;
 };
 
+type ModeState = {
+  mode: Mode;
+  /**
+   * Number of state updates applied since mount. It tells an adopted personality that has not
+   * reached the state yet (revision 0) from one that another update replaced before it did.
+   */
+  revision: number;
+};
+
 /**
  * Owns the `data-mode` attribute on <html>. Everything else reads the personality from CSS.
  * No wallet logic lives here: later issues call `setMode` when a wallet connects or disconnects.
  */
 export function ModeProvider({ children, initialMode = "default" }: ModeProviderProps) {
-  const [mode, setModeState] = useState<Mode>(initialMode);
+  const [state, setState] = useState<ModeState>({ mode: initialMode, revision: 0 });
   const mounted = useRef(false);
   /** Personality taken from <html> on mount, until the state has caught up with it. */
   const adopted = useRef<Mode | null>(null);
+
+  const commit = useCallback((next: Mode) => {
+    setState((current) => ({ mode: next, revision: current.revision + 1 }));
+  }, []);
 
   // A personality already on <html> (cookie, pre-hydration script, reload while connected)
   // wins over the server default: adopt it instead of overwriting it.
@@ -48,36 +61,41 @@ export function ModeProvider({ children, initialMode = "default" }: ModeProvider
 
     if (isMode(existing) && existing !== initialMode) {
       adopted.current = existing;
-      setModeState(existing);
+      commit(existing);
     }
-  }, [initialMode]);
+  }, [initialMode, commit]);
 
   // Keep <html> in sync with the state.
   useEffect(() => {
     if (adopted.current !== null) {
-      // Adoption has not reached the state yet. Writing now would flash the server default
-      // over the adopted personality: StrictMode runs this effect twice before that commit.
-      if (mode !== adopted.current) {
+      // StrictMode replays this effect before the adoption commits. Writing the server
+      // default now would flash it over the personality already on <html>.
+      if (state.revision === 0) {
         return;
       }
 
+      // Any committed update releases the gate, including one that replaced the adoption
+      // before it landed: an unreleased gate would leave <html> stale for good.
       adopted.current = null;
     }
 
-    document.documentElement.dataset.mode = mode;
-  }, [mode]);
+    document.documentElement.dataset.mode = state.mode;
+  }, [state]);
 
-  const setMode = useCallback((next: Mode) => {
-    setModeState(next);
-  }, []);
+  const setMode = useCallback(
+    (next: Mode) => {
+      commit(next);
+    },
+    [commit],
+  );
 
   const toggleMode = useCallback(() => {
-    setModeState((current) => nextMode(current));
+    setState((current) => ({ mode: nextMode(current.mode), revision: current.revision + 1 }));
   }, []);
 
   const value = useMemo<ModeContextValue>(
-    () => ({ mode, setMode, toggleMode }),
-    [mode, setMode, toggleMode],
+    () => ({ mode: state.mode, setMode, toggleMode }),
+    [state.mode, setMode, toggleMode],
   );
 
   return <ModeContext.Provider value={value}>{children}</ModeContext.Provider>;

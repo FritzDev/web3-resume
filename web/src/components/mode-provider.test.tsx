@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import { type ReactNode, StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModeProvider, useMode } from "./mode-provider";
 
@@ -13,6 +13,9 @@ function ModeReadout() {
       <button type="button" onClick={() => setMode("terminal")}>
         terminal
       </button>
+      <button type="button" onClick={() => setMode("default")}>
+        default
+      </button>
       <button type="button" onClick={toggleMode}>
         toggle
       </button>
@@ -20,12 +23,52 @@ function ModeReadout() {
   );
 }
 
-function renderProvider() {
+function renderProvider(strict = false) {
   return render(
-    <ModeProvider>
-      <ModeReadout />
-    </ModeProvider>,
+    strict ? (
+      <StrictMode>
+        <ModeProvider>
+          <ModeReadout />
+        </ModeProvider>
+      </StrictMode>
+    ) : (
+      <ModeProvider>
+        <ModeReadout />
+      </ModeProvider>
+    ),
   );
+}
+
+/** Hands the context value to the test, from a child effect (which runs before its parents'). */
+function Capture({ onReady }: { onReady: (value: ReturnType<typeof useMode>) => void }) {
+  const api = useMode();
+
+  useEffect(() => {
+    onReady(api);
+  }, [onReady, api]);
+
+  return null;
+}
+
+/** Stands in for a wallet that settles on the server personality right after mounting. */
+function WalletAbove({ onMount, children }: { onMount: () => void; children: ReactNode }) {
+  useEffect(() => {
+    onMount();
+  }, [onMount]);
+
+  return children;
+}
+
+function htmlMode() {
+  return document.documentElement.dataset.mode;
+}
+
+function modeText() {
+  return screen.getByTestId("mode").textContent;
+}
+
+function click(name: string) {
+  act(() => screen.getByRole("button", { name }).click());
 }
 
 beforeEach(() => {
@@ -41,20 +84,20 @@ describe("ModeProvider", () => {
   it("writes the initial personality to <html>", () => {
     renderProvider();
 
-    expect(document.documentElement.dataset.mode).toBe("default");
-    expect(screen.getByTestId("mode").textContent).toBe("default");
+    expect(htmlMode()).toBe("default");
+    expect(modeText()).toBe("default");
   });
 
   it("applies setMode and toggleMode to <html>", () => {
     renderProvider();
 
-    act(() => screen.getByRole("button", { name: "terminal" }).click());
-    expect(document.documentElement.dataset.mode).toBe("terminal");
-    expect(screen.getByTestId("mode").textContent).toBe("terminal");
+    click("terminal");
+    expect(htmlMode()).toBe("terminal");
+    expect(modeText()).toBe("terminal");
 
-    act(() => screen.getByRole("button", { name: "toggle" }).click());
-    expect(document.documentElement.dataset.mode).toBe("default");
-    expect(screen.getByTestId("mode").textContent).toBe("default");
+    click("toggle");
+    expect(htmlMode()).toBe("default");
+    expect(modeText()).toBe("default");
   });
 
   it("keeps a personality already on <html> instead of resetting it on mount", () => {
@@ -63,8 +106,80 @@ describe("ModeProvider", () => {
 
     renderProvider();
 
-    expect(document.documentElement.dataset.mode).toBe("terminal");
-    expect(screen.getByTestId("mode").textContent).toBe("terminal");
+    expect(htmlMode()).toBe("terminal");
+    expect(modeText()).toBe("terminal");
+  });
+
+  it("honours initialMode when <html> has no valid personality yet", () => {
+    document.documentElement.dataset.mode = "connected";
+
+    render(
+      <ModeProvider initialMode="terminal">
+        <ModeReadout />
+      </ModeProvider>,
+    );
+
+    expect(htmlMode()).toBe("terminal");
+  });
+
+  it("throws when useMode is used outside a provider", () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => render(<ModeReadout />)).toThrow(/useMode must be used inside a ModeProvider/);
+
+    quiet.mockRestore();
+  });
+});
+
+describe("ModeProvider after adopting the personality already on <html>", () => {
+  for (const strict of [false, true]) {
+    const label = strict ? "with StrictMode" : "without StrictMode";
+
+    it(`follows setMode and toggleMode ${label}`, () => {
+      document.documentElement.dataset.mode = "terminal";
+      renderProvider(strict);
+
+      expect(htmlMode()).toBe("terminal");
+      expect(modeText()).toBe("terminal");
+
+      click("default");
+      expect(htmlMode()).toBe("default");
+      expect(modeText()).toBe("default");
+
+      click("toggle");
+      expect(htmlMode()).toBe("terminal");
+      expect(modeText()).toBe("terminal");
+
+      click("default");
+      expect(htmlMode()).toBe("default");
+      expect(modeText()).toBe("default");
+    });
+  }
+
+  it("still writes <html> when another update replaces the adoption before it lands", () => {
+    document.documentElement.dataset.mode = "terminal";
+
+    let api: ReturnType<typeof useMode> | null = null;
+
+    render(
+      // A parent effect runs after the provider's mount effect: the adoption and this update
+      // land in the same flush, and the last one wins.
+      <WalletAbove onMount={() => api?.setMode("default")}>
+        <ModeProvider>
+          <Capture onReady={(value) => (api = value)} />
+          <ModeReadout />
+        </ModeProvider>
+      </WalletAbove>,
+    );
+
+    // The wallet's choice wins, and <html> must follow it: an adoption gate that only opens on
+    // the adopted value would leave the attribute stale for good.
+    expect(htmlMode()).toBe("default");
+    expect(modeText()).toBe("default");
+
+    click("terminal");
+    expect(htmlMode()).toBe("terminal");
+    expect(modeText()).toBe("terminal");
   });
 
   it("never flips the adopted personality back to default under StrictMode", () => {
@@ -104,27 +219,7 @@ describe("ModeProvider", () => {
 
     // StrictMode runs the mount effect twice: the stale default must not reach <html>.
     expect(written).not.toContain("default");
-    expect(document.documentElement.dataset.mode).toBe("terminal");
-    expect(screen.getByTestId("mode").textContent).toBe("terminal");
-  });
-
-  it("honours initialMode when <html> has no valid personality yet", () => {
-    document.documentElement.dataset.mode = "connected";
-
-    render(
-      <ModeProvider initialMode="terminal">
-        <ModeReadout />
-      </ModeProvider>,
-    );
-
-    expect(document.documentElement.dataset.mode).toBe("terminal");
-  });
-
-  it("throws when useMode is used outside a provider", () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    expect(() => render(<ModeReadout />)).toThrow(/useMode must be used inside a ModeProvider/);
-
-    quiet.mockRestore();
+    expect(htmlMode()).toBe("terminal");
+    expect(modeText()).toBe("terminal");
   });
 });
