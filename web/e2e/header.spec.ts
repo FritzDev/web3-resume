@@ -42,6 +42,46 @@ async function isPhone(page: Page) {
   return (page.viewportSize()?.width ?? 0) <= 760;
 }
 
+/**
+ * Add stand-ins for the sections this milestone has not built yet, with the real
+ * ids and heights. They must sit in navigation order like the real sections do:
+ * appending them would put `#github` after a built `#education`, and the header
+ * then highlights the wrong link for the reading line.
+ */
+async function addPlaceholderSections(
+  page: Page,
+  ids: readonly string[],
+  heights: readonly string[],
+) {
+  await page.evaluate(
+    ({ ids, heights }) => {
+      const main = document.querySelector("main");
+      if (!main) {
+        throw new Error("missing main");
+      }
+
+      ids.forEach((id, index) => {
+        if (document.getElementById(id)) {
+          return;
+        }
+
+        const section = document.createElement("section");
+        section.id = id;
+        section.style.height = heights[index] ?? "70vh";
+        section.textContent = id;
+
+        const next = ids
+          .slice(index + 1)
+          .map((later) => document.getElementById(later))
+          .find((element) => element !== null);
+
+        main.insertBefore(section, next ?? null);
+      });
+    },
+    { ids, heights },
+  );
+}
+
 test("header links to the six stable section ids", async ({ page }) => {
   await page.goto("/en");
   await waitForHydration(page);
@@ -65,19 +105,11 @@ test("language toggle keeps the section being read", async ({ page }) => {
   // Sections arrive milestone by milestone; stand in only for the ones that
   // are not on the page yet, with the real ids, so the toggle follows the
   // reading position.
-  await page.evaluate((ids) => {
-    const main = document.querySelector("main");
-    for (const id of ids) {
-      if (document.getElementById(id)) {
-        continue;
-      }
-      const section = document.createElement("section");
-      section.id = id;
-      section.style.height = "70vh";
-      section.textContent = id;
-      main?.append(section);
-    }
-  }, SECTION_IDS);
+  await addPlaceholderSections(
+    page,
+    SECTION_IDS,
+    SECTION_IDS.map(() => "70vh"),
+  );
 
   await nav.getByRole("link", { name: "Contact", exact: true }).click();
   expect(new URL(page.url()).hash).toBe("#contact");
@@ -110,19 +142,11 @@ test("active section follows the reading line", async ({ page }) => {
 
   // The sections still missing from the page get stand-ins with the real ids
   // and heights, so this header test can scroll the actual layout.
-  await page.evaluate((ids) => {
-    const main = document.querySelector("main");
-    for (const id of ids) {
-      if (document.getElementById(id)) {
-        continue;
-      }
-      const section = document.createElement("section");
-      section.id = id;
-      section.style.height = "70vh";
-      section.textContent = id;
-      main?.append(section);
-    }
-  }, SECTION_IDS);
+  await addPlaceholderSections(
+    page,
+    SECTION_IDS,
+    SECTION_IDS.map(() => "70vh"),
+  );
 
   await page.evaluate(() => {
     const github = document.getElementById("github");
@@ -148,19 +172,11 @@ test("a short last section keeps the link the visitor followed", async ({ page }
 
   // Short last sections cannot reach the reading line: clicking one leaves the
   // page at its bottom with both the target and Contact on screen.
-  await page.evaluate((ids) => {
-    const main = document.querySelector("main");
-    ids.forEach((id, index) => {
-      if (document.getElementById(id)) {
-        return;
-      }
-      const section = document.createElement("section");
-      section.id = id;
-      section.style.height = index >= ids.length - 2 ? "18vh" : "60vh";
-      section.textContent = id;
-      main?.append(section);
-    });
-  }, SECTION_IDS);
+  await addPlaceholderSections(
+    page,
+    SECTION_IDS,
+    SECTION_IDS.map((_, index) => (index >= SECTION_IDS.length - 2 ? "18vh" : "60vh")),
+  );
 
   const nav = await sectionNavigation(page);
   await nav.getByRole("link", { name: "Proof of Visit", exact: true }).click();

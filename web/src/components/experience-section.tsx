@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
 import type { ResumeContent } from "@/content/schema";
+import { SectionHeading } from "./section-heading";
 
 /** Every visible string that is not part of the structured resume content. */
 export type ExperienceCopy = {
@@ -24,28 +24,10 @@ type ExperienceSectionProps = ExperienceCopy & {
  * reduced-motion rules remove the head entirely.
  */
 export function ExperienceSection({ companies, number, title, command }: ExperienceSectionProps) {
-  const commandStyle = { "--n": command.length } as CSSProperties;
-
   return (
     <section id="experience" className="sec" aria-labelledby="h-xp">
       <div className="wrap">
-        <div className="sec-h">
-          <span className="sec-n d-only" aria-hidden="true">
-            {number}
-          </span>
-          <h2 id="h-xp">
-            <span className="d-only">{title}</span>
-            <span className="t-only">
-              <span className="ps" aria-hidden="true">
-                $
-              </span>{" "}
-              <span className="tcmd" style={commandStyle}>
-                {command}
-              </span>
-              <span className="caret caret-sm" aria-hidden="true" />
-            </span>
-          </h2>
-        </div>
+        <SectionHeading id="h-xp" number={number} title={title} command={command} />
 
         <div className="xp">
           <span className="xp-now" aria-hidden="true" />
