@@ -67,4 +67,11 @@ describe("message files", () => {
     expect(siteCopy).not.toMatch(EMAIL_PATTERN);
     expect(siteCopy).not.toMatch(PHONE_PATTERN);
   });
+
+  it("keeps the Reown licence notice verbatim in both languages", () => {
+    const notice = "Portions © 2025 Reown, Inc. All Rights Reserved";
+
+    expect(siteEn.legal).toBe(notice);
+    expect(siteFr.legal).toBe(notice);
+  });
 });

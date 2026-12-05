@@ -7,6 +7,8 @@ import { DevModeToggle } from "@/components/dev-mode-toggle";
 import { ModeProvider } from "@/components/mode-provider";
 import { getMessagesForLocale } from "@/i18n/messages";
 import { routing } from "@/i18n/routing";
+import { getSiteUrl } from "@/lib/env";
+import { buildLayoutMetadata } from "@/lib/seo";
 import { fontBody, fontDisplay, fontMono } from "../fonts";
 import "../globals.css";
 
@@ -28,7 +30,13 @@ export async function generateMetadata({ params }: LayoutProps): Promise<Metadat
   }
 
   const t = await getTranslations({ locale, namespace: "site" });
-  return { title: t("title"), description: t("description") };
+  return buildLayoutMetadata({
+    locale,
+    siteUrl: getSiteUrl(),
+    title: t("title"),
+    description: t("description"),
+    siteName: t("name"),
+  });
 }
 
 export default async function LocaleLayout({ children, params }: LayoutProps) {

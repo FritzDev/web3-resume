@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Contact, type ContactCopy } from "@/components/contact";
 import { Education, type EducationCopy } from "@/components/education";
@@ -6,6 +7,7 @@ import { Expertise, type ExpertiseCopy } from "@/components/expertise";
 import { type GitHubCopy, GitHubSection } from "@/components/github-section";
 import { Hero, type HeroCopy } from "@/components/hero";
 import { ProofOfVisitSection } from "@/components/proof-of-visit-section";
+import { type FooterCopy, SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
 import { buildSampleGitHubSummary } from "@/content/github-sample";
@@ -13,6 +15,8 @@ import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
 import { DEFAULT_POV_CHAIN_ID, POV_CHAINS } from "@/lib/chains";
+import { getSiteUrl } from "@/lib/env";
+import { buildHomeMetadata } from "@/lib/seo";
 
 /**
  * The heading number, terminal command and label for a section, all derived from
@@ -34,6 +38,20 @@ function sectionNav(
     command: `cd ~/${item.terminalPath.replace(/^\.\//, "")}`,
     label: item.label,
   };
+}
+
+/** The home page owns the canonical URL and the hreflang alternates. */
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const t = await getTranslations("site");
+
+  return buildHomeMetadata({
+    locale: isLocale(locale) ? locale : routing.defaultLocale,
+    siteUrl: getSiteUrl(),
+    title: t("title"),
+    description: t("description"),
+    siteName: t("name"),
+  });
 }
 
 export default async function HomePage() {
@@ -172,6 +190,18 @@ export default async function HomePage() {
     },
   };
 
+  const footer: FooterCopy = {
+    name: site("name"),
+    role: ui("title"),
+    location: site("location"),
+    linkedin: hero("linkedin"),
+    newTab: ui("newTab"),
+    privacyHeading: ui("privH"),
+    privacy: ui("priv"),
+    copyright: site("copyright"),
+    legal: site("legal"),
+  };
+
   return (
     <>
       <SiteHeader nav={content.nav} />
@@ -198,10 +228,7 @@ export default async function HomePage() {
         />
         <Contact copy={contactCopy} />
       </main>
-      <footer className="placeholder-footer">
-        <p>{site("name")}</p>
-        <p>{site("legal")}</p>
-      </footer>
+      <SiteFooter copy={footer} />
     </>
   );
 }

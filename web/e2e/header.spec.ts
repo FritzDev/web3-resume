@@ -176,7 +176,8 @@ test("a short last section keeps the link the visitor followed", async ({ page }
   await waitForHydration(page);
 
   // Short last sections cannot reach the reading line: clicking one leaves the
-  // page at its bottom with both the target and Contact on screen.
+  // page near its bottom with both the target and Contact on screen. The footer
+  // sits after Contact, so scroll to the end as a reader reaching the page bottom.
   await addPlaceholderSections(
     page,
     SECTION_IDS,
@@ -196,6 +197,10 @@ test("a short last section keeps the link the visitor followed", async ({ page }
 
   const nav = await sectionNavigation(page);
   await nav.getByRole("link", { name: "Proof of Visit", exact: true }).click();
+
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
 
   expect(new URL(page.url()).hash).toBe("#proof-of-visit");
   await expect(page.locator('.nav a[href="#proof-of-visit"]')).toHaveAttribute(

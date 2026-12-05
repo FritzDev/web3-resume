@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EnvValidationError, envSchema, parseEnv, parsePovStatesPageFlag } from "./env";
+import {
+  DEFAULT_SITE_URL,
+  EnvValidationError,
+  envSchema,
+  getSiteUrl,
+  parseEnv,
+  parsePovStatesPageFlag,
+} from "./env";
 
 const INVALID_VALUE = "zzz";
 
@@ -175,6 +182,58 @@ describe("parseEnv", () => {
   it("rejects a malformed contact address", () => {
     const error = expectRejection({ CONTACT_TO_EMAIL: INVALID_VALUE }, "CONTACT_TO_EMAIL");
     expect(error.message).not.toContain(INVALID_VALUE);
+  });
+
+  it("reads SITE_URL for absolute links and falls back to localhost outside production", () => {
+    expect(getSiteUrl({ SITE_URL: "https://resume.test" }, "production").origin).toBe(
+      "https://resume.test",
+    );
+    expect(getSiteUrl({}, "development").toString()).toBe(`${DEFAULT_SITE_URL}/`);
+  });
+
+  it("reads SITE_URL alone, so a malformed unrelated variable cannot break it", () => {
+    const source = { POV_ADMIN: INVALID_VALUE, RPC_URL_84532: INVALID_VALUE };
+
+    expect(getSiteUrl(source, "development").origin).toBe(DEFAULT_SITE_URL);
+    expect(getSiteUrl({ ...source, SITE_URL: "https://resume.test" }, "development").origin).toBe(
+      "https://resume.test",
+    );
+  });
+
+  it("names only SITE_URL when it is malformed itself", () => {
+    try {
+      getSiteUrl({ SITE_URL: INVALID_VALUE, POV_ADMIN: INVALID_VALUE }, "development");
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      const rejection = error as EnvValidationError;
+      expect([...new Set(rejection.issues.map((issue) => issue.variable))]).toEqual(["SITE_URL"]);
+      return;
+    }
+    throw new Error("expected SITE_URL to be rejected");
+  });
+
+  it("refuses to guess the origin in production", () => {
+    expect(() => getSiteUrl({}, "production")).toThrow(EnvValidationError);
+    expect(
+      getSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "resume.example.test" }, "production").origin,
+    ).toBe("https://resume.example.test");
+    expect(getSiteUrl({ VERCEL_URL: "preview.example.test" }, "production").origin).toBe(
+      "https://preview.example.test",
+    );
+    // SITE_URL wins over the deployment host names Vercel provides.
+    expect(
+      getSiteUrl(
+        { SITE_URL: "https://resume.test", VERCEL_URL: "preview.example.test" },
+        "production",
+      ).origin,
+    ).toBe("https://resume.test");
+  });
+
+  it("rejects a SITE_URL that is not an http(s) URL or not a bare origin", () => {
+    expectRejection({ SITE_URL: INVALID_VALUE }, "SITE_URL");
+    expectRejection({ SITE_URL: "ftp://resume.test" }, "SITE_URL");
+    expectRejection({ SITE_URL: "https://resume.test/resume" }, "SITE_URL");
+    expectRejection({ SITE_URL: "https://resume.test/?a=1" }, "SITE_URL");
   });
 
   it("reports every invalid variable without leaking a value", () => {

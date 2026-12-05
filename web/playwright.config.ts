@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { E2E_SITE_URL } from "./e2e/site";
 
 const PORT = 3100;
 const baseURL = `http://127.0.0.1:${PORT}`;
@@ -39,9 +40,13 @@ export default defineConfig({
       ? `pnpm start --hostname 127.0.0.1 --port ${PORT}`
       : `pnpm build && pnpm start --hostname 127.0.0.1 --port ${PORT}`,
     url: baseURL,
-    // Expose the development-only claim-state gallery to the tests. A normal
-    // production deployment never sets this, so the page stays absent there.
-    env: { POV_STATES_PAGE: "1" },
+    env: {
+      // Expose the development-only claim-state gallery to the tests. A normal
+      // production deployment never sets this, so the page stays absent there.
+      POV_STATES_PAGE: "1",
+      // Canonical, sitemap and robots URLs must be absolute and stable across checkouts.
+      SITE_URL: E2E_SITE_URL,
+    },
     // Never let a leftover dev or stale server on the e2e port answer these tests.
     reuseExistingServer: false,
     timeout: 180_000,
