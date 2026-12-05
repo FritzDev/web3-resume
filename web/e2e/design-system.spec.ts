@@ -54,7 +54,7 @@ async function palette(page: Page, mode: "default" | "terminal") {
 test("default personality uses the editorial palette, fonts and corners", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".hero-default h1")).toBeVisible();
-  await expect(page.locator(".sec-n").first()).toBeVisible();
+  await expect(page.locator("#experience .sec-n")).toBeVisible();
   const styles = await palette(page, "default");
 
   expect(styles.background).toBe(PALETTE.default.background);

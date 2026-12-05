@@ -22,6 +22,9 @@
       "size": "40 × 50 px"
     }
   },
+  "github": {
+    "title": "GitHub"
+  },
   "notFound": {
     "code": "404",
     "title": "Page introuvable",
