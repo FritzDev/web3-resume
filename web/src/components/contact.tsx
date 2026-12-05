@@ -8,7 +8,7 @@ import {
   submitContact,
   validateContact,
 } from "@/lib/contact";
-import { LINKEDIN_URL } from "./hero";
+import { LINKEDIN_URL } from "@/lib/links";
 import { SectionHeading, type SectionHeadingCopy } from "./section-heading";
 
 export type ContactReasonOption = {
@@ -121,7 +121,6 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
     nameError: `${uid}-name-error`,
     emailError: `${uid}-email-error`,
     messageError: `${uid}-message-error`,
-    company: `${uid}-company`,
     status: `${uid}-status`,
   };
 
@@ -129,16 +128,34 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
   const emailRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const focusNameAfterReset = useRef(false);
 
   const sending = state === "sending";
 
-  // The form disappears on success: move focus to the panel that replaced it,
-  // so keyboard and screen-reader users are not left on a removed control.
+  // Every transition replaces or disables the control that held focus: the
+  // success panel, the alert or the remounted form takes it back.
   useEffect(() => {
     if (state === "success") {
       successRef.current?.focus();
+    } else if (state === "error") {
+      errorRef.current?.focus();
+    } else if (focusNameAfterReset.current) {
+      focusNameAfterReset.current = false;
+      nameRef.current?.focus();
     }
   }, [state]);
+
+  function clearError(field: keyof ContactValidation) {
+    setErrors((previous) => {
+      if (previous[field] === undefined) {
+        return previous;
+      }
+      const next = { ...previous };
+      delete next[field];
+      return next;
+    });
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -152,7 +169,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
       email: emailRef.current?.value ?? "",
       reason,
       message: messageRef.current?.value ?? "",
-      company: honeypotValue,
+      honeypot: honeypotValue,
     };
 
     const nextErrors = validateContact(values, copy.validation);
@@ -180,6 +197,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
   }
 
   function sendAnother() {
+    focusNameAfterReset.current = true;
     setState("idle");
     setErrors({});
     setReason(copy.reasons[0]?.value ?? "job");
@@ -236,6 +254,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                       placeholder={copy.placeholders.name}
                       required
                       disabled={sending}
+                      onChange={() => clearError("name")}
                       aria-invalid={errors.name ? true : undefined}
                       aria-describedby={errors.name ? ids.nameError : undefined}
                     />
@@ -258,6 +277,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                       placeholder={copy.placeholders.email}
                       required
                       disabled={sending}
+                      onChange={() => clearError("email")}
                       aria-invalid={errors.email ? true : undefined}
                       aria-describedby={errors.email ? ids.emailError : undefined}
                     />
@@ -304,6 +324,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                     placeholder={copy.placeholders.message}
                     required
                     disabled={sending}
+                    onChange={() => clearError("message")}
                     aria-invalid={errors.message ? true : undefined}
                     aria-describedby={errors.message ? ids.messageError : undefined}
                   />
@@ -314,12 +335,11 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                   ) : null}
                 </div>
 
-                {/* Honeypot: off-screen, out of the tab order and hidden from assistive technology. */}
+                {/* Honeypot: off-screen, out of the tab order and hidden from assistive
+                    technology. A neutral name keeps autofill from filling it. */}
                 <div className="honeypot" aria-hidden="true">
-                  <label htmlFor={ids.company}>Company</label>
                   <input
-                    id={ids.company}
-                    name="company"
+                    name="hp_check"
                     type="text"
                     tabIndex={-1}
                     autoComplete="off"
@@ -329,7 +349,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                 </div>
 
                 {state === "error" ? (
-                  <div className="notice n-err" role="alert">
+                  <div className="notice n-err" role="alert" ref={errorRef} tabIndex={-1}>
                     <WarningIcon />
                     <div>
                       <b>{copy.error.title}</b>
@@ -339,7 +359,11 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                 ) : null}
 
                 <div className="form-foot">
-                  <button type="submit" className="btn btn-primary" disabled={sending}>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    aria-disabled={sending || undefined}
+                  >
                     {sending ? <span className="spin" aria-hidden="true" /> : null}
                     {sending ? copy.sending : copy.send}
                   </button>

@@ -74,7 +74,7 @@ describe("submitContact", () => {
 
   it("drops a honeypot submission without an error", async () => {
     vi.useFakeTimers();
-    const promise = submitContact({ ...message, company: "Spam Ltd" });
+    const promise = submitContact({ ...message, honeypot: "https://spam.example" });
     const assertion = expect(promise).resolves.toBeUndefined();
 
     await vi.runAllTimersAsync();

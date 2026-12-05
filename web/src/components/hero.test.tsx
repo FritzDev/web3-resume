@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Hero, type HeroCopy, LINKEDIN_URL } from "./hero";
+import { LINKEDIN_URL } from "@/lib/links";
+import { Hero, type HeroCopy } from "./hero";
 
 const copy: HeroCopy = {
   name: "Test Name",

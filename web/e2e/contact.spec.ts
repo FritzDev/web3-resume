@@ -123,6 +123,12 @@ test("shows the copy's validation messages before sending anything", async ({ pa
   await expect(section.getByText("Please enter a valid email address.")).toBeVisible();
   await expect(section.getByText("Please enter your name.")).toBeVisible();
   await expect(section.getByText("Please write a short message.")).toBeVisible();
+
+  // Editing a field clears only its own message.
+  await page.getByLabel("Email", { exact: true }).fill("ada@example.test");
+  await expect(section.getByText("Please enter a valid email address.")).toHaveCount(0);
+  await expect(page.getByLabel("Email", { exact: true })).not.toHaveAttribute("aria-invalid");
+  await expect(section.getByText("Please enter your name.")).toBeVisible();
 });
 
 test("goes from sending to success and starts another message", async ({ page }) => {
@@ -135,12 +141,22 @@ test("goes from sending to success and starts another message", async ({ page })
   await section.getByRole("button", { name: "Send message" }).click();
 
   const sending = section.getByRole("button", { name: "Sending…" });
-  await expect(sending).toBeDisabled();
+  await expect(sending).toHaveAttribute("aria-disabled", "true");
+  await expect(sending).toBeFocused();
   await expect(sending.locator(".spin")).toBeVisible();
   await expect(page.getByLabel("Name", { exact: true })).toBeDisabled();
   await expect(page.getByLabel("Email", { exact: true })).toBeDisabled();
   await expect(page.getByLabel("Message", { exact: true })).toBeDisabled();
   await expect(section.getByRole("radio").first()).toBeDisabled();
+
+  // The spinner's arc follows the button text, not the accent background it sits on.
+  const spinnerArc = await sending
+    .locator(".spin")
+    .evaluate((element) => getComputedStyle(element).borderTopColor);
+  const buttonBackground = await sending.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  expect(spinnerArc).not.toBe(buttonBackground);
 
   const panel = section.getByRole("status");
   await expect(panel).toBeVisible();
@@ -153,6 +169,7 @@ test("goes from sending to success and starts another message", async ({ page })
 
   await expect(section.getByRole("status")).toHaveCount(0);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await expect(page.getByLabel("Email", { exact: true })).toHaveValue("");
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue("");
   await expect(section.getByRole("radio", { name: "Job opportunity" })).toBeChecked();
@@ -169,6 +186,7 @@ test("keeps the form and its values when delivery fails, then recovers", async (
 
   const alert = section.getByRole("alert");
   await expect(alert).toBeVisible();
+  await expect(alert).toBeFocused();
   await expect(alert).toContainText("Your message couldn’t be sent.");
   await expect(alert).toContainText("reach me on LinkedIn");
   await expect(section.getByLabel("Name", { exact: true })).toHaveValue("Ada Visitor");
@@ -188,7 +206,8 @@ test("keeps the honeypot out of the tab order and the accessibility tree", async
   await expect(wrapper).toHaveAttribute("aria-hidden", "true");
   await expect(wrapper.locator("input")).toHaveAttribute("tabindex", "-1");
   await expect(wrapper.locator("input")).toHaveAttribute("autocomplete", "off");
-  await expect(wrapper.locator("input")).toHaveAttribute("name", "company");
+  await expect(wrapper.locator("input")).toHaveAttribute("name", "hp_check");
+  await expect(wrapper.locator("label")).toHaveCount(0);
 
   // A visitor sees three textboxes: name, email and message.
   await expect(contact(page).getByRole("textbox")).toHaveCount(3);

@@ -164,6 +164,24 @@ describe("Contact", () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
+  it("clears a field's message as soon as the visitor edits it", () => {
+    renderContact();
+
+    fireEvent.click(screen.getByRole("button", { name: copy.send }));
+    expect(screen.getByText(copy.validation.name)).toBeTruthy();
+    expect(screen.getByText(copy.validation.email)).toBeTruthy();
+    expect(screen.getByText(copy.validation.message)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(copy.labels.name), {
+      target: { value: "Sentinel visitor" },
+    });
+
+    expect(screen.queryByText(copy.validation.name)).toBeNull();
+    expect(screen.getByLabelText(copy.labels.name).getAttribute("aria-invalid")).toBeNull();
+    expect(screen.getByText(copy.validation.email)).toBeTruthy();
+    expect(screen.getByText(copy.validation.message)).toBeTruthy();
+  });
+
   it("goes through sending to success and can start another message", async () => {
     let resolveSubmit: (() => void) | undefined;
     const submit = vi.fn(
@@ -178,7 +196,8 @@ describe("Contact", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.send }));
 
     const sendingButton = screen.getByRole("button", { name: copy.sending });
-    expect(sendingButton).toHaveProperty("disabled", true);
+    expect(sendingButton.getAttribute("aria-disabled")).toBe("true");
+    expect(sendingButton).toHaveProperty("disabled", false);
     expect(sendingButton.querySelector(".spin")).not.toBeNull();
     for (const label of [copy.labels.name, copy.labels.email, copy.labels.message]) {
       expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(true);
@@ -191,7 +210,7 @@ describe("Contact", () => {
       email: "sentinel@example.test",
       reason: "freelance",
       message: "Sentinel message body",
-      company: "",
+      honeypot: "",
     });
 
     resolveSubmit?.();
@@ -208,6 +227,7 @@ describe("Contact", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: copy.send })).toBeTruthy();
     expect((screen.getByLabelText(copy.labels.name) as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(screen.getByLabelText(copy.labels.name));
     expect((screen.getByLabelText("Sentinel job reason") as HTMLInputElement).checked).toBe(true);
   });
 
@@ -222,6 +242,7 @@ describe("Contact", () => {
     expect(alert.textContent).toContain(copy.error.title);
     expect(alert.textContent).toContain(copy.error.body.trim());
     expect(alert.className).toContain("n-err");
+    expect(document.activeElement).toBe(alert);
 
     expect((screen.getByLabelText(copy.labels.name) as HTMLInputElement).value).toBe(
       "Sentinel visitor",
@@ -239,9 +260,11 @@ describe("Contact", () => {
     const input = honeypot?.querySelector("input");
 
     expect(honeypot?.getAttribute("aria-hidden")).toBe("true");
-    expect(input?.getAttribute("name")).toBe("company");
+    expect(honeypot?.querySelector("label")).toBeNull();
+    expect(input?.getAttribute("name")).toBe("hp_check");
     expect(input?.getAttribute("tabindex")).toBe("-1");
     expect(input?.getAttribute("autocomplete")).toBe("off");
+    expect(container.textContent).not.toContain("Company");
 
     // Three textboxes for a visitor: name, email and message.
     expect(screen.getAllByRole("textbox")).toHaveLength(3);

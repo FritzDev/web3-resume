@@ -7,7 +7,7 @@ export type ContactMessage = {
   reason: ContactReason;
   message: string;
   /** Honeypot: a real visitor leaves it empty; a bot that fills it is silently dropped. */
-  company?: string;
+  honeypot?: string;
 };
 
 export type ContactField = "name" | "email" | "message";
@@ -67,7 +67,7 @@ export function validateContact(
 export async function submitContact(values: ContactMessage): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, CONTACT_SUBMIT_DELAY_MS));
 
-  if ((values.company ?? "").trim() !== "") {
+  if ((values.honeypot ?? "").trim() !== "") {
     return;
   }
 
