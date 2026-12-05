@@ -4,12 +4,14 @@ import { ExperienceSection } from "@/components/experience-section";
 import { Expertise, type ExpertiseCopy } from "@/components/expertise";
 import { type GitHubCopy, GitHubSection } from "@/components/github-section";
 import { Hero, type HeroCopy } from "@/components/hero";
+import { ProofOfVisitSection } from "@/components/proof-of-visit-section";
 import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
 import { buildSampleGitHubSummary } from "@/content/github-sample";
 import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
+import { DEFAULT_POV_CHAIN_ID, POV_CHAINS } from "@/lib/chains";
 
 /**
  * The heading number and terminal command for a section, both derived from the
@@ -31,11 +33,12 @@ function sectionNav(content: ResumeContent, href: string): { number: string; com
 
 export default async function HomePage() {
   const locale = await getLocale();
-  const [site, hero, ui, githubSection] = await Promise.all([
+  const [site, hero, ui, githubSection, proof] = await Promise.all([
     getTranslations("site"),
     getTranslations("site.hero"),
     getTranslations("ui"),
     getTranslations("site.github"),
+    getTranslations("site.proofOfVisit"),
   ]);
   const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
 
@@ -64,6 +67,7 @@ export default async function HomePage() {
   };
 
   const experienceNav = sectionNav(content, "#experience");
+  const proofNav = sectionNav(content, "#proof-of-visit");
 
   const expertise: ExpertiseCopy = {
     heading: {
@@ -123,6 +127,16 @@ export default async function HomePage() {
         <Expertise {...expertise} />
         <GitHubSection summary={buildSampleGitHubSummary(content.github)} {...githubCopy} />
         <Education {...education} />
+        <ProofOfVisitSection
+          facts={content.proofOfVisitFacts}
+          number={proofNav.number}
+          title={proof("title")}
+          command={proofNav.command}
+          lede={ui("povLede")}
+          artNote={ui("povArtNote")}
+          chains={POV_CHAINS}
+          defaultChainId={DEFAULT_POV_CHAIN_ID}
+        />
       </main>
       <footer className="placeholder-footer">
         <p>{site("name")}</p>

@@ -78,11 +78,23 @@ export const envSchema = z.object({
   UPSTASH_REDIS_REST_TOKEN: optionalText,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalText,
   TURNSTILE_SECRET_KEY: optionalText,
+  POV_STATES_PAGE: z.preprocess(unsetIfEmpty, z.literal("1").optional()),
   GITHUB_TOKEN: optionalText,
   RESEND_API_KEY: optionalText,
   CONTACT_FROM_EMAIL: optionalEmail,
   CONTACT_TO_EMAIL: optionalEmail,
 });
+
+/**
+ * The development-only gallery switch, read on its own: no other variable can
+ * make this page fail, and an invalid value simply keeps the page off.
+ */
+export function parsePovStatesPageFlag(
+  source: Record<string, string | undefined> = process.env,
+): boolean {
+  const result = envSchema.shape.POV_STATES_PAGE.safeParse(source.POV_STATES_PAGE);
+  return result.success && result.data === "1";
+}
 
 export type EnvIssue = {
   variable: string;

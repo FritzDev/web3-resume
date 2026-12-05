@@ -129,7 +129,12 @@ test("French copy comes from the message files", async ({ page }) => {
   await waitForHydration(page);
   const nav = await sectionNavigation(page);
 
-  await expect(page.getByRole("button", { name: "Connecter un wallet" })).toBeVisible();
+  await expect(
+    page
+      .locator(".hdr")
+      .getByRole("button", { name: "Connecter un wallet" })
+      .filter({ visible: true }),
+  ).toBeVisible();
   await expect(
     page.getByText("Lecture seule : lit uniquement votre adresse").filter({ visible: true }),
   ).toBeVisible();
