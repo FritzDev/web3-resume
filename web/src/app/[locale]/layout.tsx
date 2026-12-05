@@ -37,16 +37,20 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
     notFound();
   }
 
-  const { site: siteMessages } = getMessagesForLocale(locale);
+  const { site: siteMessages, ui: uiMessages } = getMessagesForLocale(locale);
 
   return (
     <html lang={locale} data-mode="default" className={fontVariables}>
       <body>
         <ModeProvider>
+          {/* #top lives on the hero section (the header brand links to it). */}
           <div className="site">
-            {/* Only the `site` copy goes to the client provider: the kit's catalog is large
-                and no client component reads it yet. Widen this as they arrive. */}
-            <NextIntlClientProvider locale={locale} messages={{ site: siteMessages }}>
+            {/* The header is the first client component. It reads `ui` and `site`; widen this
+                as more client components arrive instead of shipping the whole kit catalog. */}
+            <NextIntlClientProvider
+              locale={locale}
+              messages={{ site: siteMessages, ui: uiMessages }}
+            >
               {children}
             </NextIntlClientProvider>
           </div>

@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { ExperienceSection } from "@/components/experience-section";
 import { Hero, type HeroCopy } from "@/components/hero";
+import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
 import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
@@ -41,6 +42,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <SiteHeader nav={content.nav} />
       <main>
         <Hero copy={copy} />
         <ExperienceSection

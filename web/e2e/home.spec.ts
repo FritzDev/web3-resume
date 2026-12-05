@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./helpers";
 
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_PATTERN = /(?:\+?\d[\s().-]?){9,}\d/;
@@ -35,15 +36,20 @@ test("renders the English hero and experience, and keeps the Reown notice in the
 
 test("uses the palette tokens in both personalities", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  // ModeProvider owns `data-mode`: assert once it has settled on the value the
+  // test just wrote, instead of racing the hydration commit.
+  const expectBackground = (value: string) =>
+    expect.poll(background, { message: `body background ${value}` }).toBe(value);
 
-  expect(await background()).toBe("rgb(246, 244, 238)");
+  await expectBackground("rgb(246, 244, 238)");
 
   await page.evaluate(() => document.documentElement.setAttribute("data-mode", "terminal"));
-  expect(await background()).toBe("rgb(10, 15, 12)");
+  await expectBackground("rgb(10, 15, 12)");
 
   await page.evaluate(() => document.documentElement.setAttribute("data-mode", "default"));
-  expect(await background()).toBe("rgb(246, 244, 238)");
+  await expectBackground("rgb(246, 244, 238)");
 });
 
 test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
@@ -114,7 +120,7 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
 
 test("renders no email address or phone number", async ({ page }) => {
   await page.goto("/fr");
-  const text = (await page.locator("main, footer").allTextContents()).join(" ");
+  const text = (await page.locator("header, main, footer").allTextContents()).join(" ");
 
   expect(text).not.toMatch(EMAIL_PATTERN);
   expect(text).not.toMatch(PHONE_PATTERN);
