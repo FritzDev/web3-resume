@@ -458,7 +458,8 @@ for (const path of ["/en", "/en/dev/pov-states"]) {
     await page.keyboard.press("Tab");
     const skipLink = page.locator(".skip-link");
     await expect(skipLink).toBeFocused();
-    await expect(skipLink).toBeVisible();
+    // toBeVisible() accepts a translated-off element; the link must be on screen.
+    await expect(skipLink).toBeInViewport();
 
     await page.keyboard.press("Enter");
     await expect(page.locator("#main")).toBeFocused();
@@ -475,9 +476,15 @@ for (const path of ["/en", "/en/dev/pov-states"]) {
 
 test("the skip link is visible when focused programmatically", async ({ page }) => {
   await page.goto("/en");
+
+  // A pointer interaction first: a programmatic focus then does not match
+  // :focus-visible, which is exactly the state the :focus rule has to cover.
+  await page.mouse.click(5, 400);
+
   const skipLink = page.locator(".skip-link");
   await skipLink.focus();
-  await expect(skipLink).toBeVisible();
+  expect(await skipLink.evaluate((element) => element.matches(":focus-visible"))).toBe(false);
+  await expect(skipLink).toBeInViewport();
 });
 
 test("the keyboard reaches the header and every section link", async ({ page }) => {
