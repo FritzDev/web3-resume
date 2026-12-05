@@ -62,11 +62,15 @@ test("language toggle keeps the section being read", async ({ page }) => {
   await waitForHydration(page);
   const nav = await sectionNavigation(page);
 
-  // The sections themselves arrive in later milestone issues; stand-ins with
-  // the real ids let the toggle follow the reading position.
+  // Sections arrive milestone by milestone; stand in only for the ones that
+  // are not on the page yet, with the real ids, so the toggle follows the
+  // reading position.
   await page.evaluate((ids) => {
     const main = document.querySelector("main");
     for (const id of ids) {
+      if (document.getElementById(id)) {
+        continue;
+      }
       const section = document.createElement("section");
       section.id = id;
       section.style.height = "70vh";
@@ -104,11 +108,14 @@ test("active section follows the reading line", async ({ page }) => {
   await page.goto("/en");
   await waitForHydration(page);
 
-  // The sections themselves arrive in later milestone issues. Stand-ins with
-  // the real ids and heights let this header test scroll the actual layout.
+  // The sections still missing from the page get stand-ins with the real ids
+  // and heights, so this header test can scroll the actual layout.
   await page.evaluate((ids) => {
     const main = document.querySelector("main");
     for (const id of ids) {
+      if (document.getElementById(id)) {
+        continue;
+      }
       const section = document.createElement("section");
       section.id = id;
       section.style.height = "70vh";
@@ -144,6 +151,9 @@ test("a short last section keeps the link the visitor followed", async ({ page }
   await page.evaluate((ids) => {
     const main = document.querySelector("main");
     ids.forEach((id, index) => {
+      if (document.getElementById(id)) {
+        return;
+      }
       const section = document.createElement("section");
       section.id = id;
       section.style.height = index >= ids.length - 2 ? "18vh" : "60vh";
