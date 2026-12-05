@@ -2,6 +2,15 @@
 
 import { useTranslations } from "next-intl";
 
+/**
+ * Wallet slot placeholder: milestone M3 passes AppKit's modal opener to the
+ * header and the claim card instead. Sharing one function keeps both connect
+ * buttons behaving alike (and tested alike) until then.
+ */
+export function connectWalletPlaceholder(): void {
+  // Deliberately empty: no wallet is wired yet.
+}
+
 type ConnectButtonProps = {
   /** `Connect` instead of `Connect wallet`, for the phone header. */
   compact?: boolean;
@@ -9,7 +18,7 @@ type ConnectButtonProps = {
   className?: string;
   /**
    * Wallet slot: milestone M3 passes AppKit's modal opener here. Until then the
-   * button is a placeholder and deliberately does nothing.
+   * button calls `connectWalletPlaceholder`.
    */
   onConnect?: () => void;
 };
@@ -31,7 +40,7 @@ export function ConnectButton({
     .join(" ");
 
   return (
-    <button type="button" className={classes} onClick={onConnect}>
+    <button type="button" className={classes} onClick={onConnect ?? connectWalletPlaceholder}>
       {compact ? (
         t("connectShort")
       ) : (
