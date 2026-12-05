@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLanguageSwitch, isLocale, localizePathname } from "./locale-url";
+import { getLanguageSwitch, isLocale, localizePathname, sectionTarget } from "./locale-url";
 import { routing } from "./routing";
 
 describe("isLocale", () => {
@@ -28,6 +28,26 @@ describe("localizePathname", () => {
 
   it("does not treat a page named like a locale as a prefix twice", () => {
     expect(localizePathname("/en/en", "en")).toBe("/en/en");
+  });
+});
+
+describe("sectionTarget", () => {
+  it("keeps the current anchor on a section of the page", () => {
+    expect(sectionTarget("/", "#contact")).toBe("#contact");
+    expect(sectionTarget("/", "#proof-of-visit")).toBe("#proof-of-visit");
+  });
+
+  it("keeps the anchor beside a future page path", () => {
+    expect(sectionTarget("/expertise", "#contact")).toBe("/expertise#contact");
+  });
+
+  it("falls back to the home path without an anchor", () => {
+    expect(sectionTarget("/", "")).toBe("/");
+    expect(sectionTarget("", "")).toBe("/");
+  });
+
+  it("adds the marker to a bare hash", () => {
+    expect(sectionTarget("/", "contact")).toBe("#contact");
   });
 });
 

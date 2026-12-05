@@ -1,0 +1,250 @@
+"use client";
+
+import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ConnectButton } from "@/components/connect-button";
+import { useActiveSection } from "@/components/use-active-section";
+import type { NavItem } from "@/content/schema";
+import { sectionTarget } from "@/i18n/locale-url";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { type Locale, routing } from "@/i18n/routing";
+import { sectionIdFromHref } from "@/lib/sections";
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+type SiteHeaderProps = {
+  nav: NavItem[];
+};
+
+/**
+ * Sticky header: section links, EN/FR toggle, connect slot and the phone sheet.
+ * The terminal personality comes from `data-mode` alone (CSS), never from React state.
+ */
+export function SiteHeader({ nav }: SiteHeaderProps) {
+  const t = useTranslations("ui");
+  const site = useTranslations("site");
+  const header = useTranslations("site.header");
+  const locale = useLocale();
+  const pathname = usePathname() ?? "/";
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetId = useId();
+  const ids = useMemo(() => nav.map((item) => sectionIdFromHref(item.href)), [nav]);
+  const active = useActiveSection(ids);
+
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    menuButtonRef.current?.focus();
+  }, []);
+
+  const switchLocale = useCallback(
+    (next: Locale) => {
+      if (next !== locale) {
+        router.push(sectionTarget(pathname, window.location.hash), { locale: next });
+      }
+      if (menuOpen) {
+        closeMenu();
+      }
+    },
+    [locale, pathname, router, menuOpen, closeMenu],
+  );
+
+  // Focus trap for the phone sheet: focus its first control, keep Tab inside,
+  // close on Escape. Closing returns focus to the menu button (closeMenu).
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+
+    const sheet = sheetRef.current;
+    if (!sheet) {
+      return;
+    }
+
+    focusableElements(sheet)[0]?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+        return;
+      }
+
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const items = focusableElements(sheet);
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) {
+        return;
+      }
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen, closeMenu]);
+
+  const linkClass = (href: string) =>
+    active === sectionIdFromHref(href) ? "is-active" : undefined;
+
+  return (
+    <header className="hdr">
+      <div className="wrap">
+        <div className="hdr-in">
+          <a className="brand" href="#top">
+            <span className="d-only">{site("name")}</span>
+            <span className="t-only">
+              {header("prompt")}
+              <span className="ps">{header("promptSuffix")}</span>
+            </span>
+          </a>
+
+          <nav className="nav" aria-label={t("navLabel")}>
+            {nav.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className={linkClass(item.href)}
+                aria-current={active === sectionIdFromHref(item.href) ? "location" : undefined}
+              >
+                <span className="d-only">{item.label}</span>
+                <span className="t-only">{item.terminalPath}</span>
+              </a>
+            ))}
+          </nav>
+
+          <div className="hdr-r">
+            <fieldset className="lang only-desk">
+              <legend className="sr-only">{t("langLabel")}</legend>
+              <LocaleButtons current={locale} onSwitch={switchLocale} />
+            </fieldset>
+
+            {/* Wallet slot: ConnectButton is the M3 placeholder; the connected account
+                chip replaces it once AppKit is wired. */}
+            <div className="connect">
+              <p className="connect-note only-desk">{t("connectNote")}</p>
+              <ConnectButton className="only-desk" />
+              <ConnectButton compact className="only-mob" />
+            </div>
+
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="icon-btn menu-btn"
+              aria-label={t("menu")}
+              aria-expanded={menuOpen}
+              aria-controls={sheetId}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {menuOpen ? (
+          <div
+            ref={sheetRef}
+            id={sheetId}
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("navLabel")}
+          >
+            <nav className="sheet-nav" aria-label={t("navLabel")}>
+              {nav.map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className={linkClass(item.href)}
+                  aria-current={active === sectionIdFromHref(item.href) ? "location" : undefined}
+                  onClick={closeMenu}
+                >
+                  <span className="d-only">{item.label}</span>
+                  <span className="t-only">{item.terminalPath}</span>
+                </a>
+              ))}
+            </nav>
+
+            <div className="sheet-row only-mob">
+              <span>
+                <span className="d-only">{t("language")}</span>
+                <span className="t-only">{header("terminalLanguage")}</span>
+              </span>
+              <fieldset className="lang">
+                <legend className="sr-only">{t("langLabel")}</legend>
+                <LocaleButtons current={locale} onSwitch={switchLocale} />
+              </fieldset>
+            </div>
+
+            <div className="sheet-connect only-mob">
+              <ConnectButton block />
+              <p className="connect-note">{t("connectNote")}</p>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </header>
+  );
+}
+
+type LocaleButtonsProps = {
+  current: string;
+  onSwitch: (locale: Locale) => void;
+};
+
+function LocaleButtons({ current, onSwitch }: LocaleButtonsProps) {
+  return (
+    <>
+      {routing.locales.map((locale) => (
+        <button
+          key={locale}
+          type="button"
+          lang={locale}
+          aria-pressed={current === locale}
+          onClick={() => onSwitch(locale)}
+        >
+          {locale.toUpperCase()}
+        </button>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Focusable controls of an open sheet. Elements hidden by the responsive CSS
+ * are left out in the browser; jsdom has no layout, so all candidates stay
+ * usable there and the component tests can still exercise the trap.
+ */
+function focusableElements(container: HTMLElement): HTMLElement[] {
+  const candidates = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (element) =>
+      !element.hasAttribute("disabled") && element.getAttribute("aria-hidden") !== "true",
+  );
+  const visible = candidates.filter((element) => element.getClientRects().length > 0);
+
+  return visible.length > 0 ? visible : candidates;
+}

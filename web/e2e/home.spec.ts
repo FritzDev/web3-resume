@@ -114,7 +114,7 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
 
 test("renders no email address or phone number", async ({ page }) => {
   await page.goto("/fr");
-  const text = (await page.locator("main, footer").allTextContents()).join(" ");
+  const text = (await page.locator("header, main, footer").allTextContents()).join(" ");
 
   expect(text).not.toMatch(EMAIL_PATTERN);
   expect(text).not.toMatch(PHONE_PATTERN);

@@ -23,8 +23,23 @@ export function localizePathname(pathname: string, locale: Locale): string {
 }
 
 /**
+ * The unlocalized href a locale switch should push to keep the current section
+ * anchor. `/` plus `#contact` becomes `#contact` so the locale router can prefix
+ * it without producing `/fr/#contact`.
+ */
+export function sectionTarget(pathname: string, hash: string): string {
+  const anchor = hash === "" ? "" : hash.startsWith("#") ? hash : `#${hash}`;
+
+  if (pathname === "" || pathname === "/") {
+    return anchor || "/";
+  }
+
+  return `${pathname}${anchor}`;
+}
+
+/**
  * The URL the language toggle should link to: the same page in the other
- * supported locale. The toggle UI itself arrives with the header.
+ * supported locale.
  */
 export function getLanguageSwitch(
   pathname: string,
