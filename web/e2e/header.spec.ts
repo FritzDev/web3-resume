@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { waitForHydration } from "./helpers";
 
 const SECTION_IDS = [
   "experience",
@@ -43,6 +44,7 @@ async function isPhone(page: Page) {
 
 test("header links to the six stable section ids", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
   const nav = await sectionNavigation(page);
 
   await expect(page.locator("#top")).toHaveCount(1);
@@ -57,6 +59,7 @@ test("header links to the six stable section ids", async ({ page }) => {
 
 test("language toggle keeps the section being read", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
   const nav = await sectionNavigation(page);
 
   // The sections themselves arrive in later milestone issues; stand-ins with
@@ -87,6 +90,7 @@ test("language toggle keeps the section being read", async ({ page }) => {
 
 test("French copy comes from the message files", async ({ page }) => {
   await page.goto("/fr");
+  await waitForHydration(page);
   const nav = await sectionNavigation(page);
 
   await expect(page.getByRole("button", { name: "Connecter un wallet" })).toBeVisible();
@@ -98,6 +102,7 @@ test("French copy comes from the message files", async ({ page }) => {
 
 test("active section follows the reading line", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
 
   // The sections themselves arrive in later milestone issues. Stand-ins with
   // the real ids and heights let this header test scroll the actual layout.
@@ -134,6 +139,7 @@ test("phone menu traps focus, closes on Escape and restores focus", async ({ pag
   test.skip(!(await isPhone(page)), "phone layout only");
 
   await page.goto("/en");
+  await waitForHydration(page);
   const menuButton = page.getByRole("button", { name: "Menu" });
   await menuButton.click();
 
@@ -161,6 +167,7 @@ test("the tablet layout keeps one language toggle with the sheet open", async ({
   // toggle are both live; the sheet must not repeat the toggle there.
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto("/en");
+  await waitForHydration(page);
   await page.getByRole("button", { name: "Menu" }).click();
 
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
@@ -174,6 +181,7 @@ test("the phone sheet scrolls in phone landscape", async ({ page }) => {
 
   await page.setViewportSize({ width: 667, height: 375 });
   await page.goto("/en");
+  await waitForHydration(page);
   await page.getByRole("button", { name: "Menu" }).click();
 
   const connect = page
@@ -204,6 +212,7 @@ test("header switches to the terminal personality from data-mode alone", async (
 
 test("every header control keeps a 44 px touch target", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
   const menu = page.getByRole("button", { name: "Menu" });
   if (await menu.isVisible()) {
     await menu.click();
