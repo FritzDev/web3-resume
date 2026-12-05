@@ -114,24 +114,23 @@ test("uses two columns under 1000 px and one on a phone", async ({ page }) => {
   expect(await columnCount(page)).toBe(1);
 });
 
-test("lays 3, 5 and 6 repositories out in three columns", async ({ page }) => {
+test("gives the repository grid three tracks when it asks for three columns", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1000, "the phone layout is one column by design");
   await page.goto("/en");
   const repos = page.locator("#github .repos");
   await expect(repos).toBeVisible();
 
   // The sample's 4 repositories render in two columns; the count-to-columns mapping is
-  // unit-tested, so this checks the browser's half: that the CSS honours `--repo-cols`
-  // (jsdom cannot compute the grid).
+  // unit-tested. The page only ever renders that sample, so this checks the browser's
+  // half of the contract: the CSS turns `--repo-cols: 3` into three real tracks, which
+  // jsdom cannot compute.
   expect(await columnCount(page)).toBe(2);
 
-  for (const count of [3, 5, 6]) {
-    const tracks = await repos.evaluate((element, columns) => {
-      (element as HTMLElement).style.setProperty("--repo-cols", String(columns));
-      return getComputedStyle(element).gridTemplateColumns.split(" ").filter(Boolean).length;
-    }, 3);
-    expect(tracks, `${count} repositories render in three columns`).toBe(3);
-  }
+  const tracks = await repos.evaluate((element) => {
+    (element as HTMLElement).style.setProperty("--repo-cols", "3");
+    return getComputedStyle(element).gridTemplateColumns.split(" ").filter(Boolean).length;
+  });
+  expect(tracks).toBe(3);
 });
 
 test("starts the calendar at the newest week and scrolls it with the keyboard", async ({
