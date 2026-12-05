@@ -4,10 +4,12 @@ import { type AppKitOptions, createAppKit, useAppKitTheme } from "@reown/appkit/
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Chain } from "viem";
-import { cookieToInitialState, useAccount, WagmiProvider } from "wagmi";
+import { cookieToInitialState, WagmiProvider } from "wagmi";
 import { useMode } from "@/components/mode-provider";
+import { WalletModeSync } from "@/components/wallet-mode-sync";
 import { toViemChain } from "@/lib/chains";
 import { createWalletAdapter } from "@/lib/wallet/config";
+import { installE2EWallet } from "@/lib/wallet/testing";
 import type { WalletModal, WalletRuntimeProps } from "@/lib/wallet/types";
 
 type ThemeVariables = NonNullable<AppKitOptions["themeVariables"]>;
@@ -57,31 +59,6 @@ function WalletThemeSync() {
   return null;
 }
 
-/** Connect, reload and disconnect move the page between the two personalities. */
-function WalletModeSync({ initialMode }: { initialMode: "default" | "terminal" }) {
-  const { status } = useAccount();
-  const { setMode } = useMode();
-  const wasConnected = useRef(initialMode === "terminal");
-
-  useEffect(() => {
-    if (status === "connected") {
-      wasConnected.current = true;
-      setMode("terminal");
-      return;
-    }
-
-    // Only a connection this tab saw end may reset the page. The initial
-    // "disconnected" state must not overwrite a mode the visitor chose (or the
-    // dev toggle set) before any wallet connected.
-    if (status === "disconnected" && wasConnected.current) {
-      wasConnected.current = false;
-      setMode("default");
-    }
-  }, [status, setMode]);
-
-  return null;
-}
-
 type RuntimeInstance = {
   adapter: ReturnType<typeof createWalletAdapter>;
   modal: WalletModal;
@@ -101,13 +78,14 @@ export default function WalletRuntime({
   siteUrl,
   appName,
   appDescription,
+  e2eMockWallet,
   onReady,
 }: WalletRuntimeProps) {
   const [queryClient] = useState(() => new QueryClient());
   const runtime = useRef<RuntimeInstance | null>(null);
 
   if (runtime.current === null) {
-    const adapter = createWalletAdapter({ chains, projectId });
+    const adapter = createWalletAdapter({ chains, projectId, e2eMockWallet });
     const [firstChain, ...otherChains] = chains;
     const networks: [Chain, ...Chain[]] = [
       toViemChain(firstChain),
@@ -143,6 +121,33 @@ export default function WalletRuntime({
   useEffect(() => {
     onReady({ open });
   }, [onReady, open]);
+
+  // End-to-end builds only: Playwright drives connect and disconnect through it.
+  // Wait for AppKit's initialize(), whose connection sync would otherwise undo a
+  // connect made while it was still running.
+  useEffect(() => {
+    if (!e2eMockWallet) {
+      return;
+    }
+
+    let cleanup: (() => void) | undefined;
+    let disposed = false;
+
+    const install = async () => {
+      await modal.ready?.();
+
+      if (!disposed) {
+        cleanup = installE2EWallet(adapter.wagmiConfig);
+      }
+    };
+
+    void install();
+
+    return () => {
+      disposed = true;
+      cleanup?.();
+    };
+  }, [adapter, modal, e2eMockWallet]);
 
   return (
     <WagmiProvider config={adapter.wagmiConfig} initialState={initialState}>

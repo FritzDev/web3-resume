@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { LINKEDIN_URL } from "@/lib/links";
 
 /**
@@ -43,6 +43,11 @@ function Prompt({ children }: { children: ReactNode }) {
 
 function NewTabHint({ children }: { children: ReactNode }) {
   return <span className="sr-only"> {children}</span>;
+}
+
+/** The hero's entry stagger, in the order the kit's prototype uses. */
+function delay(ms: number) {
+  return { "--d": `${ms}ms` } as CSSProperties;
 }
 
 function LinkedinArrow() {
@@ -133,26 +138,26 @@ export function Hero({ copy }: { copy: HeroCopy }) {
         <div className="hero-terminal">
           <div className="t-grid">
             <div className="term">
-              <div className="reveal">
+              <div className="reveal" style={delay(0)}>
                 <Prompt>{copy.commands.whoami}</Prompt>
                 <h1 className="t-name">
                   <span className="type">{copy.name}</span>
                   <span className="caret" aria-hidden="true" />
                 </h1>
               </div>
-              <div className="reveal">
+              <div className="reveal" style={delay(520)}>
                 <Prompt>{copy.commands.role}</Prompt>
                 <p className="out t-role">{copy.role}</p>
               </div>
-              <div className="reveal">
+              <div className="reveal" style={delay(600)}>
                 <Prompt>{copy.commands.about}</Prompt>
                 <p className="out t-pitch">{copy.pitch}</p>
               </div>
-              <div className="reveal">
+              <div className="reveal" style={delay(680)}>
                 <Prompt>{copy.commands.location}</Prompt>
                 <p className="out">{copy.location}</p>
               </div>
-              <div className="cta reveal">
+              <div className="cta reveal" style={delay(760)}>
                 <a className="btn btn-primary" href="#contact">
                   <span aria-hidden="true">&gt; </span>
                   {copy.contact}
@@ -168,7 +173,7 @@ export function Hero({ copy }: { copy: HeroCopy }) {
                   <NewTabHint>{copy.newTab}</NewTabHint>
                 </a>
               </div>
-              <p className="t-comment reveal">
+              <p className="t-comment reveal" style={delay(820)}>
                 <span aria-hidden="true"># </span>
                 {copy.comment}
               </p>
