@@ -156,11 +156,14 @@ export function AccountChip({
     };
 
     // A panel left open while focus moved on covers the page behind it. Closing
-    // on a blur that leaves the wrap keeps Tab natural: the next control keeps
-    // the focus it already moved to.
+    // only when focus lands on another element outside the wrap keeps Tab
+    // natural (the next control keeps it) without treating a press on the
+    // panel's own text as a departure: that blurs to nothing and reports a null
+    // `relatedTarget`, and closing there would stop the visitor selecting the
+    // address after a failed copy.
     const onFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget;
-      if (!(next instanceof Node) || !wrap.contains(next)) {
+      if (next instanceof Node && !wrap.contains(next)) {
         setOpen(false);
       }
     };
@@ -202,7 +205,16 @@ export function AccountChip({
       </button>
 
       {open ? (
-        <div id={menuId} className="acct" role="dialog" aria-label={t("accountMenu")}>
+        <div
+          id={menuId}
+          className="acct"
+          role="dialog"
+          aria-label={t("accountMenu")}
+          // A press on the panel's text focuses its nearest focusable ancestor;
+          // being one keeps that focus inside the wrap, so selecting the address
+          // does not close the panel.
+          tabIndex={-1}
+        >
           <AccountPanel account={account} onDisconnect={disconnect} />
         </div>
       ) : null}

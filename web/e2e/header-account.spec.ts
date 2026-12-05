@@ -83,6 +83,19 @@ test("Copy address writes the full address and confirms it", async ({ page, cont
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ADDRESS);
 });
 
+test("the panel stays open when the visitor presses on its text", async ({ page }) => {
+  await openStory(page);
+  await chip(page).click();
+  const menu = accountMenu(page);
+
+  // Pressing the address row blurs the chip to the body (a null relatedTarget in
+  // Chromium); that must not count as focus leaving the panel, or the visitor
+  // cannot select the address after a failed copy.
+  await menu.getByText(SHORT_ADDRESS).click();
+
+  await expect(menu).toBeVisible();
+});
+
 test("Disconnect returns the header to the connect pair", async ({ page }) => {
   await openStory(page);
   await chip(page).click();

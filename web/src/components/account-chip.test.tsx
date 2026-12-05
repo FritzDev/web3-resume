@@ -212,4 +212,17 @@ describe("AccountChip", () => {
 
     expect(panel()).toBeTruthy();
   });
+
+  it("stays open when a press inside the panel blurs focus to nothing", () => {
+    renderChip();
+    fireEvent.click(chip());
+    const address = within(panel()).getByText("0x7a3F…91cB");
+
+    // Pressing on the panel's text (not a control) blurs the chip to the body:
+    // Chromium reports a null relatedTarget, which must not close the panel.
+    fireEvent.pointerDown(address);
+    fireEvent.focusOut(chip(), { relatedTarget: null });
+
+    expect(panel()).toBeTruthy();
+  });
 });
