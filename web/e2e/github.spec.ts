@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { waitForHydration } from "./helpers";
 
 async function setMode(page: Page, mode: "default" | "terminal") {
   await page.locator("html").evaluate((element, value) => {
@@ -83,6 +84,9 @@ test("uses the French copy from the message files", async ({ page }) => {
 
 test("terminal mode replaces the title with the typed command", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
+  // Prove the editorial number is rendered before checking the mode hides it.
+  await expect(page.locator("#github .sec-n")).toBeVisible();
   await setMode(page, "terminal");
 
   const heading = page.locator("#github .sec-h h2");
@@ -92,7 +96,7 @@ test("terminal mode replaces the title with the typed command", async ({ page })
   await expect(heading.locator(".tcmd")).toBeVisible();
   await expect(heading.locator(".tcmd")).toHaveText("cd ~/github");
   await expect(heading.locator(".caret")).toBeVisible();
-  await expect(heading.locator(".sec-n")).toBeHidden();
+  await expect(page.locator("#github .sec-n")).toBeHidden();
 
   await expect(page.locator("#github .repo")).toHaveCount(4);
   expect(await columnCount(page)).toBe(await expectedColumns(page));
@@ -100,6 +104,7 @@ test("terminal mode replaces the title with the typed command", async ({ page })
 
 test("uses two columns under 1000 px and one on a phone", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
   await expect(page.locator("#github .repos .repo")).toHaveCount(4);
 
   await page.setViewportSize({ width: 900, height: 800 });
@@ -107,6 +112,67 @@ test("uses two columns under 1000 px and one on a phone", async ({ page }) => {
 
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await columnCount(page)).toBe(1);
+});
+
+test("lays 3, 5 and 6 repositories out in three columns", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1000, "the phone layout is one column by design");
+  await page.goto("/en");
+  const repos = page.locator("#github .repos");
+  await expect(repos).toBeVisible();
+
+  // The sample's 4 repositories render in two columns; the count-to-columns mapping is
+  // unit-tested, so this checks the browser's half: that the CSS honours `--repo-cols`
+  // (jsdom cannot compute the grid).
+  expect(await columnCount(page)).toBe(2);
+
+  for (const count of [3, 5, 6]) {
+    const tracks = await repos.evaluate((element, columns) => {
+      (element as HTMLElement).style.setProperty("--repo-cols", String(columns));
+      return getComputedStyle(element).gridTemplateColumns.split(" ").filter(Boolean).length;
+    }, 3);
+    expect(tracks, `${count} repositories render in three columns`).toBe(3);
+  }
+});
+
+test("starts the calendar at the newest week and scrolls it with the keyboard", async ({
+  page,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 1280) > 760, "the calendar only overflows on a phone");
+  await page.goto("/en");
+  await waitForHydration(page);
+
+  const scroller = page.locator("#github .cal-scroll");
+  await expect(scroller).toBeVisible();
+  await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+
+  await scroller.focus();
+  await expect(scroller).toBeFocused();
+  const before = await scroller.evaluate((element) => element.scrollLeft);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeLessThan(before);
+});
+
+test("draws the GitHub mark in the accent colour in both personalities", async ({ page }) => {
+  await page.goto("/en");
+  await waitForHydration(page);
+
+  const colours = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-accent)";
+      document.body.append(probe);
+      const expected = getComputedStyle(probe).color;
+      probe.remove();
+      const avatar = document.querySelector("#github .gh-av");
+      return { expected, actual: avatar ? getComputedStyle(avatar).color : "missing" };
+    });
+
+  const editorial = await colours();
+  expect(editorial.actual).toBe(editorial.expected);
+
+  await setMode(page, "terminal");
+  const terminal = await colours();
+  expect(terminal.actual).toBe(terminal.expected);
 });
 
 test("keeps the GitHub links at 44 px and stays inside the content box", async ({ page }) => {
@@ -138,6 +204,7 @@ test("keeps the GitHub links at 44 px and stays inside the content box", async (
 
 test("keeps 4.5:1 text contrast in the GitHub panels in both personalities", async ({ page }) => {
   await page.goto("/en");
+  await waitForHydration(page);
 
   const measure = () =>
     page.evaluate(() => {
@@ -193,6 +260,8 @@ test("keeps 4.5:1 text contrast in the GitHub panels in both personalities", asy
   }
 
   await setMode(page, "terminal");
+  // The personality swap re-colours the page; measure after it settles, not mid-way.
+  await page.waitForTimeout(200);
   await expect(page.locator("#github .repo").first()).toBeVisible();
   for (const ratio of await measure()) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);

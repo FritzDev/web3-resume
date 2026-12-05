@@ -1158,7 +1158,8 @@ section[id] {
   font-size: var(--fs-lg);
 }
 
-.gh-prof span {
+/* The handle and its URL, not the avatar: `.gh-av` sets its own accent colour. */
+.gh-handle {
   color: var(--color-muted);
   font-size: var(--fs-sm);
 }

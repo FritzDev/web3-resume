@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { CalendarScroller } from "@/components/calendar-scroller";
 import type {
   GitHubCalendarLevel,
   GitHubLanguage,
@@ -43,9 +44,14 @@ function languageColour(index: number): string {
   return `var(--lang-${(index % 4) + 1})`;
 }
 
+/**
+ * A repository's swatch matches its language in the mix. A language outside the profile's
+ * main languages has no token and no share, so it gets a neutral one rather than the
+ * dominant language's colour (which would claim the share it does not have).
+ */
 function repositoryColour(languages: readonly GitHubLanguage[], language: string): string {
   const index = languages.findIndex((entry) => entry.name === language);
-  return languageColour(Math.max(index, 0));
+  return index === -1 ? "var(--color-muted)" : languageColour(index);
 }
 
 /** One key per week/day, so React does not re-key the 371 cells by array position. */
@@ -140,7 +146,7 @@ export function GitHubSection({ summary, ...copy }: GitHubSectionProps) {
             </span>
             <div>
               <b>{summary.username}</b>
-              <span>{profileLabel}</span>
+              <span className="gh-handle">{profileLabel}</span>
             </div>
           </div>
           <div className="gh-actions">
@@ -189,7 +195,7 @@ export function GitHubSection({ summary, ...copy }: GitHubSectionProps) {
 
           <div className="panel">
             <h3>{copy.contributions}</h3>
-            <div className="cal-scroll" role="img" aria-label={copy.calendarAlt}>
+            <CalendarScroller label={copy.calendarAlt}>
               <div className="cal" aria-hidden="true">
                 {cells.map((cell) => (
                   <span
@@ -199,7 +205,7 @@ export function GitHubSection({ summary, ...copy }: GitHubSectionProps) {
                   />
                 ))}
               </div>
-            </div>
+            </CalendarScroller>
             <div className="cal-legend" aria-hidden="true">
               <em>{copy.less}</em>
               {CALENDAR_LEGEND.map((level) => (

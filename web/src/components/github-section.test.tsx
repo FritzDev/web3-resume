@@ -122,8 +122,18 @@ describe("GitHubSection", () => {
     expect(cells[370]?.getAttribute("style")).toContain("--w: 52");
 
     const calendarRegion = container.querySelector(".cal-scroll");
-    expect(calendarRegion?.getAttribute("role")).toBe("img");
+    expect(calendarRegion?.tagName).toBe("SECTION");
     expect(calendarRegion?.getAttribute("aria-label")).toBe(copy.calendarAlt);
+    expect(calendarRegion?.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("gives a repository outside the main languages a neutral swatch", () => {
+    const repositories = [repository(1, { language: "Rust" })];
+    const { container } = render(<GitHubSection summary={summary(repositories)} {...copy} />);
+    const swatch = container.querySelector(".repo-f .lg .sw");
+
+    expect(swatch?.getAttribute("style")).toContain("background: var(--color-muted)");
+    expect(swatch?.getAttribute("style")).not.toContain("var(--lang-");
   });
 
   it.each([
