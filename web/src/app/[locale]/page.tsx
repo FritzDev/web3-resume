@@ -205,7 +205,7 @@ export default async function HomePage() {
   return (
     <>
       <SiteHeader nav={content.nav} />
-      <main>
+      <main id="main" tabIndex={-1}>
         <Hero copy={copy} />
         <ExperienceSection
           companies={content.experience}

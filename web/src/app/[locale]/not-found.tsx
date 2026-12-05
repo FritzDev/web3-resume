@@ -6,7 +6,7 @@ export default function NotFoundPage() {
 
   return (
     <div className="placeholder">
-      <main className="placeholder-card">
+      <main id="main" className="placeholder-card" tabIndex={-1}>
         <p className="placeholder-eyebrow">{t("code")}</p>
         <h1 className="placeholder-title">{t("title")}</h1>
         <p className="placeholder-lead">{t("lead")}</p>

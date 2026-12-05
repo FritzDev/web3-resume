@@ -176,6 +176,25 @@ svg {
   white-space: nowrap;
 }
 
+/* First focusable element: out of the way until a keyboard visitor asks for it. */
+.skip-link {
+  position: fixed;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 50;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-pop);
+  transform: translateY(calc(-100% - var(--space-5)));
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
 /* Faint scanlines, terminal only (decor). */
 [data-mode="terminal"] body::after {
   content: "";
