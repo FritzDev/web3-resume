@@ -85,6 +85,17 @@ export const envSchema = z.object({
   CONTACT_TO_EMAIL: optionalEmail,
 });
 
+/**
+ * The development-only gallery switch, read on its own: no other variable can
+ * make this page fail, and an invalid value simply keeps the page off.
+ */
+export function parsePovStatesPageFlag(
+  source: Record<string, string | undefined> = process.env,
+): boolean {
+  const result = envSchema.shape.POV_STATES_PAGE.safeParse(source.POV_STATES_PAGE);
+  return result.success && result.data === "1";
+}
+
 export type EnvIssue = {
   variable: string;
   reason: string;

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EnvValidationError, envSchema, parseEnv } from "./env";
+import { EnvValidationError, envSchema, parseEnv, parsePovStatesPageFlag } from "./env";
 
 const INVALID_VALUE = "zzz";
 
@@ -160,6 +160,16 @@ describe("parseEnv", () => {
     expect(parseEnv({ POV_STATES_PAGE: "1" }).POV_STATES_PAGE).toBe("1");
     expect(parseEnv({ POV_STATES_PAGE: "" }).POV_STATES_PAGE).toBeUndefined();
     expectRejection({ POV_STATES_PAGE: "true" }, "POV_STATES_PAGE");
+  });
+
+  it("reads the gallery switch alone, ignoring the rest of the environment", () => {
+    // A malformed unrelated variable must not throw here: the dev page would
+    // answer 500 instead of the 404 it owes in production.
+    expect(parsePovStatesPageFlag({ POV_STATES_PAGE: "1", CONTACT_TO_EMAIL: INVALID_VALUE })).toBe(
+      true,
+    );
+    expect(parsePovStatesPageFlag({})).toBe(false);
+    expect(parsePovStatesPageFlag({ POV_STATES_PAGE: "true" })).toBe(false);
   });
 
   it("rejects a malformed contact address", () => {
