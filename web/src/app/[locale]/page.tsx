@@ -2,9 +2,11 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Education, type EducationCopy } from "@/components/education";
 import { ExperienceSection } from "@/components/experience-section";
 import { Expertise, type ExpertiseCopy } from "@/components/expertise";
+import { type GitHubCopy, GitHubSection } from "@/components/github-section";
 import { Hero, type HeroCopy } from "@/components/hero";
 import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
+import { buildSampleGitHubSummary } from "@/content/github-sample";
 import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
@@ -29,10 +31,11 @@ function sectionNav(content: ResumeContent, href: string): { number: string; com
 
 export default async function HomePage() {
   const locale = await getLocale();
-  const [site, hero, ui] = await Promise.all([
+  const [site, hero, ui, githubSection] = await Promise.all([
     getTranslations("site"),
     getTranslations("site.hero"),
     getTranslations("ui"),
+    getTranslations("site.github"),
   ]);
   const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
 
@@ -71,6 +74,25 @@ export default async function HomePage() {
     groups: content.expertise,
   };
 
+  const githubNav = sectionNav(content, "#github");
+
+  const githubCopy: GitHubCopy = {
+    number: githubNav.number,
+    title: githubSection("title"),
+    command: githubNav.command,
+    sampleData: ui("sampleData"),
+    viewProfile: ui("viewProfile"),
+    newTab: ui("newTab"),
+    mainLanguages: ui("mainLangs"),
+    contributions: ui("contrib"),
+    calendarAlt: ui("calAlt"),
+    less: ui("less"),
+    more: ui("more"),
+    repositories: ui("repos"),
+    placeholderName: ui("phRepo"),
+    open: ui("open"),
+  };
+
   const education: EducationCopy = {
     heading: {
       id: "h-education",
@@ -99,6 +121,7 @@ export default async function HomePage() {
           command={experienceNav.command}
         />
         <Expertise {...expertise} />
+        <GitHubSection summary={buildSampleGitHubSummary(content.github)} {...githubCopy} />
         <Education {...education} />
       </main>
       <footer className="placeholder-footer">

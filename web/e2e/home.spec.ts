@@ -105,7 +105,7 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
     }, mode);
 
   await expect(page.locator(".pitch")).toBeVisible();
-  await expect(page.locator(".sec-n").first()).toBeVisible();
+  await expect(page.locator("#experience .sec-n")).toBeVisible();
   for (const ratio of Object.values(await measure("default"))) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
