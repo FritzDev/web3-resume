@@ -324,68 +324,75 @@ test("header fits a 360 px phone in both personalities", async ({ page }) => {
   }
 });
 
-test("header text keeps 4.5:1 contrast in both personalities", async ({ page }) => {
-  await page.goto("/en");
-  await waitForHydration(page);
+test.describe("header contrast", () => {
+  // A person switching personality sees the header's colours transition, so a
+  // colour read right after `data-mode` changes can be mid-way (the primary
+  // button passes through 1.7:1 and landed on 3.58:1 on a loaded runner).
+  // Contrast is a property of the settled state: remove the transition and
+  // measure the final colours of both personalities.
+  test.use({ reducedMotion: "reduce" });
 
-  const ratios = () =>
-    page.evaluate(() => {
-      const parse = (color: string): [number, number, number] | null => {
-        const parts = color.match(/[\d.]+/g);
-        if (!parts || parts.length < 3) return null;
-        return [Number(parts[0]), Number(parts[1]), Number(parts[2])];
-      };
-      const luminance = ([red, green, blue]: [number, number, number]): number => {
-        const channel = (value: number) => {
-          const scaled = value / 255;
-          return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+  test("header text keeps 4.5:1 contrast in both personalities", async ({ page }) => {
+    await page.goto("/en");
+    await waitForHydration(page);
+
+    const ratios = () =>
+      page.evaluate(() => {
+        const parse = (color: string): [number, number, number] | null => {
+          const parts = color.match(/[\d.]+/g);
+          if (!parts || parts.length < 3) return null;
+          return [Number(parts[0]), Number(parts[1]), Number(parts[2])];
         };
-        return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-      };
-      const contrast = (
-        foreground: [number, number, number],
-        background: [number, number, number],
-      ) => {
-        const [light, dark] = [luminance(foreground), luminance(background)].sort(
-          (a, b) => b - a,
-        ) as [number, number];
-        return (light + 0.05) / (dark + 0.05);
-      };
+        const luminance = ([red, green, blue]: [number, number, number]): number => {
+          const channel = (value: number) => {
+            const scaled = value / 255;
+            return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+        };
+        const contrast = (
+          foreground: [number, number, number],
+          background: [number, number, number],
+        ) => {
+          const [light, dark] = [luminance(foreground), luminance(background)].sort(
+            (a, b) => b - a,
+          ) as [number, number];
+          return (light + 0.05) / (dark + 0.05);
+        };
 
-      const bodyBackground = parse(getComputedStyle(document.body).backgroundColor);
-      if (!bodyBackground) throw new Error("cannot parse body background");
+        const bodyBackground = parse(getComputedStyle(document.body).backgroundColor);
+        if (!bodyBackground) throw new Error("cannot parse body background");
 
-      const controls = Array.from(
-        document.querySelectorAll<HTMLElement>("header a, header p, header button"),
-      ).filter((element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && element.textContent?.trim() !== "";
+        const controls = Array.from(
+          document.querySelectorAll<HTMLElement>("header a, header p, header button"),
+        ).filter((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && element.textContent?.trim() !== "";
+        });
+
+        return controls.map((element) => {
+          const own = parse(getComputedStyle(element).backgroundColor);
+          const ownAlpha = getComputedStyle(element).backgroundColor.match(/[\d.]+/g);
+          const background =
+            own && ownAlpha && Number(ownAlpha[3] ?? "1") > 0.5 ? own : bodyBackground;
+          const foreground = parse(getComputedStyle(element).color);
+          if (!foreground) throw new Error(`cannot parse colour of ${element.className}`);
+          return { name: element.textContent, ratio: contrast(foreground, background) };
+        });
       });
 
-      return controls.map((element) => {
-        const own = parse(getComputedStyle(element).backgroundColor);
-        const ownAlpha = getComputedStyle(element).backgroundColor.match(/[\d.]+/g);
-        const background =
-          own && ownAlpha && Number(ownAlpha[3] ?? "1") > 0.5 ? own : bodyBackground;
-        const foreground = parse(getComputedStyle(element).color);
-        if (!foreground) throw new Error(`cannot parse colour of ${element.className}`);
-        return { name: element.textContent, ratio: contrast(foreground, background) };
-      });
+    for (const { name, ratio } of await ratios()) {
+      expect(ratio, name ?? "header text").toBeGreaterThanOrEqual(4.5);
+    }
+
+    await page.locator("html").evaluate((element) => {
+      element.setAttribute("data-mode", "terminal");
     });
 
-  for (const { name, ratio } of await ratios()) {
-    expect(ratio, name ?? "header text").toBeGreaterThanOrEqual(4.5);
-  }
-
-  await page.locator("html").evaluate((element) => {
-    element.setAttribute("data-mode", "terminal");
+    for (const { name, ratio } of await ratios()) {
+      expect(ratio, name ?? "header text").toBeGreaterThanOrEqual(4.5);
+    }
   });
-  // Nav links transition their colour; measure after it settles, not mid-way.
-  await page.waitForTimeout(200);
-
-  for (const { name, ratio } of await ratios()) {
-    expect(ratio, name ?? "header text").toBeGreaterThanOrEqual(4.5);
-  }
 });
 
 test("reduced motion removes header animations and transitions", async ({ page }) => {

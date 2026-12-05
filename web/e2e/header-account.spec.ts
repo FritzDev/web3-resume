@@ -122,7 +122,7 @@ test("the connected header and account panel fit every breakpoint in both person
   page,
 }) => {
   await openStory(page);
-  const widths = [360, 380, 760, 761, 1000, 1240, 1241, 1280];
+  const widths = [360, 380, 760, 761, 1000, 1240, 1241, 1280, 1301];
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });

@@ -2058,6 +2058,16 @@ textarea.input {
   }
 }
 
+/* Just above the menu breakpoint the section links are still visible, and the
+   connected row is the widest one: brand, mono terminal nav, language toggle and
+   the chip. The network name is the piece to drop there (the account panel and
+   the phone sheet both name it), otherwise the chip runs past the viewport. */
+@container site (min-width: 1241px) and (max-width: 1300px) {
+  .chip .net {
+    display: none;
+  }
+}
+
 @container site (max-width: 760px) {
   .wrap {
     padding: 0 var(--space-5);
