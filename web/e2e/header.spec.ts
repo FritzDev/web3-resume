@@ -183,6 +183,17 @@ test("a short last section keeps the link the visitor followed", async ({ page }
     SECTION_IDS.map((_, index) => (index >= SECTION_IDS.length - 2 ? "18vh" : "60vh")),
   );
 
+  // The contact section is real now and its form makes it tall. Shrink it in
+  // this header case so the page still ends with two short sections: that is
+  // the geometry this test is about, not the form's height.
+  await page.evaluate(() => {
+    const last = document.getElementById("contact");
+    if (last) {
+      last.style.height = "18vh";
+      last.style.overflow = "hidden";
+    }
+  });
+
   const nav = await sectionNavigation(page);
   await nav.getByRole("link", { name: "Proof of Visit", exact: true }).click();
 

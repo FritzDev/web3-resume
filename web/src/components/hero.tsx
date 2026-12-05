@@ -1,7 +1,6 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
-
-export const LINKEDIN_URL = "https://www.linkedin.com/in/fgrignon";
+import { LINKEDIN_URL } from "@/lib/links";
 
 /**
  * Every visible string in the hero, already translated. The page builds it from
