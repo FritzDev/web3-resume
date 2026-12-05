@@ -1,4 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import { Contact, type ContactCopy } from "@/components/contact";
 import { Education, type EducationCopy } from "@/components/education";
 import { ExperienceSection } from "@/components/experience-section";
 import { Expertise, type ExpertiseCopy } from "@/components/expertise";
@@ -14,10 +15,13 @@ import { routing } from "@/i18n/routing";
 import { DEFAULT_POV_CHAIN_ID, POV_CHAINS } from "@/lib/chains";
 
 /**
- * The heading number and terminal command for a section, both derived from the
- * kit's navigation so the page never keeps a second copy of them.
+ * The heading number, terminal command and label for a section, all derived from
+ * the kit's navigation so the page never keeps a second copy of them.
  */
-function sectionNav(content: ResumeContent, href: string): { number: string; command: string } {
+function sectionNav(
+  content: ResumeContent,
+  href: string,
+): { number: string; command: string; label: string } {
   const index = content.nav.findIndex((navItem) => navItem.href === href);
   const item = content.nav[index];
 
@@ -28,17 +32,19 @@ function sectionNav(content: ResumeContent, href: string): { number: string; com
   return {
     number: String(index + 1).padStart(2, "0"),
     command: `cd ~/${item.terminalPath.replace(/^\.\//, "")}`,
+    label: item.label,
   };
 }
 
 export default async function HomePage() {
   const locale = await getLocale();
-  const [site, hero, ui, githubSection, proof] = await Promise.all([
+  const [site, hero, ui, githubSection, proof, contactT] = await Promise.all([
     getTranslations("site"),
     getTranslations("site.hero"),
     getTranslations("ui"),
     getTranslations("site.github"),
     getTranslations("site.proofOfVisit"),
+    getTranslations("site.contact"),
   ]);
   const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
 
@@ -69,10 +75,13 @@ export default async function HomePage() {
   const experienceNav = sectionNav(content, "#experience");
   const proofNav = sectionNav(content, "#proof-of-visit");
 
+  const expertiseNav = sectionNav(content, "#expertise");
+
   const expertise: ExpertiseCopy = {
     heading: {
       id: "h-expertise",
-      ...sectionNav(content, "#expertise"),
+      number: expertiseNav.number,
+      command: expertiseNav.command,
       title: ui("h.sk"),
     },
     groups: content.expertise,
@@ -97,10 +106,13 @@ export default async function HomePage() {
     open: ui("open"),
   };
 
+  const educationNav = sectionNav(content, "#education");
+
   const education: EducationCopy = {
     heading: {
       id: "h-education",
-      ...sectionNav(content, "#education"),
+      number: educationNav.number,
+      command: educationNav.command,
       title: ui("h.ed"),
     },
     labels: {
@@ -111,6 +123,53 @@ export default async function HomePage() {
     education: content.education,
     languages: content.languages,
     interests: content.interests,
+  };
+
+  const contactNav = sectionNav(content, "#contact");
+
+  const contactCopy: ContactCopy = {
+    heading: {
+      id: "h-contact",
+      number: contactNav.number,
+      title: contactNav.label,
+      command: contactT("command"),
+    },
+    lede: ui("ctLede"),
+    or: ui("ctOr"),
+    linkedin: hero("linkedin"),
+    newTab: ui("newTab"),
+    labels: {
+      name: ui("fName"),
+      email: ui("fEmail"),
+      reason: ui("fReason"),
+      message: ui("fMsg"),
+    },
+    placeholders: {
+      name: ui("phName"),
+      email: ui("phEmail"),
+      message: ui("phMsg"),
+    },
+    reasons: content.contactReasons.map((reason, index) => ({
+      value: reason,
+      label: ui(`reasons.${index}`),
+    })),
+    send: ui("send"),
+    sending: ui("sending"),
+    allRequired: ui("allReq"),
+    validation: {
+      name: contactT("validation.name"),
+      email: contactT("validation.email"),
+      message: contactT("validation.message"),
+    },
+    error: {
+      title: ui("errT"),
+      body: ui("errB"),
+    },
+    success: {
+      title: ui("okT"),
+      body: ui("okB"),
+      another: ui("another"),
+    },
   };
 
   return (
@@ -137,6 +196,7 @@ export default async function HomePage() {
           chains={POV_CHAINS}
           defaultChainId={DEFAULT_POV_CHAIN_ID}
         />
+        <Contact copy={contactCopy} />
       </main>
       <footer className="placeholder-footer">
         <p>{site("name")}</p>

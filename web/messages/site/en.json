@@ -68,6 +68,14 @@
     "retry": "Retry",
     "tx": "tx"
   },
+  "contact": {
+    "command": "./contact --me",
+    "validation": {
+      "name": "Please enter your name.",
+      "email": "Please enter a valid email address.",
+      "message": "Please write a short message."
+    }
+  },
   "notFound": {
     "code": "404",
     "title": "Page not found",
