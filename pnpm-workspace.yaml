@@ -3,12 +3,9 @@ packages:
 
 allowBuilds:
   '@biomejs/biome': true
-  '@reown/appkit': true
+  # Only a version-consistency warning; not needed to install or run AppKit.
+  '@reown/appkit': false
   '@parcel/watcher': true
   '@swc/core': true
   esbuild: true
   sharp: true
-
-minimumReleaseAgeExclude:
-  - '@tanstack/query-core@5.108.5'
-  - '@tanstack/react-query@5.108.5'

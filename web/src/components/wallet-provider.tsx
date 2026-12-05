@@ -113,12 +113,14 @@ export function WalletProvider({
   }, []);
 
   const open = useMemo<(() => void) | null>(() => {
-    if (modal === null) return null;
+    // A runtime that threw after reporting ready must stop answering: its modal
+    // now refers to a torn-down AppKit instance.
+    if (modal === null || failed) return null;
     return () => {
       // A closed or rejected modal is not an error the visitor must see.
       void modal.open().catch(() => undefined);
     };
-  }, [modal]);
+  }, [modal, failed]);
 
   const reason =
     projectId === null

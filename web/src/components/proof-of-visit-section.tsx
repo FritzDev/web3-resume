@@ -47,7 +47,7 @@ export function ProofOfVisitSection({
   defaultChainId,
 }: ProofOfVisitSectionProps) {
   const [selectedChainId, setSelectedChainId] = useState(defaultChainId);
-  const { open } = useWallet();
+  const { open, reason } = useWallet();
   const copy: ClaimCardCopy = useClaimCardCopy(chains, selectedChainId);
   const commandStyle = { "--n": command.length } as CSSProperties;
 
@@ -97,6 +97,7 @@ export function ProofOfVisitSection({
             selectedChainId={selectedChainId}
             copy={copy}
             onConnect={open ?? undefined}
+            connectUnavailableReason={open === null ? (reason ?? undefined) : undefined}
             onSelectChain={setSelectedChainId}
           />
         </div>

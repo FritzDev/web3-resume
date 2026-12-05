@@ -32,4 +32,17 @@ describe("connectionCookieStorage", () => {
     connectionCookieStorage.setItem("wagmi.store", "{not json");
     expect(document.cookie).not.toContain("wagmi.store");
   });
+
+  it("keeps the connector markers, so a disconnect sticks across reloads", () => {
+    connectionCookieStorage.setItem("wagmi.store", stateWith("injected"));
+    connectionCookieStorage.setItem("wagmi.recentConnectorId", "injected");
+    expect(connectionCookieStorage.getItem("wagmi.recentConnectorId")).toBe("injected");
+
+    // Disconnecting adds the connector's `disconnected` marker and clears the store.
+    connectionCookieStorage.setItem("wagmi.injected.disconnected", "true");
+    connectionCookieStorage.setItem("wagmi.store", stateWith(null));
+
+    expect(connectionCookieStorage.getItem("wagmi.injected.disconnected")).toBe("true");
+    expect(document.cookie).not.toContain("wagmi.store");
+  });
 });

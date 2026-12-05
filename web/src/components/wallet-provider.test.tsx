@@ -5,6 +5,7 @@ import { POV_CHAINS } from "@/lib/chains";
 import { useWallet, WalletProvider } from "./wallet-provider";
 
 const modalOpen = vi.hoisted(() => vi.fn(async () => undefined));
+const runtimeState = vi.hoisted(() => ({ shouldThrow: false }));
 
 vi.mock("./wallet-runtime", async () => {
   const React = await import("react");
@@ -14,6 +15,9 @@ vi.mock("./wallet-runtime", async () => {
     }: {
       onReady: (modal: { open: () => Promise<unknown> }) => void;
     }) {
+      if (runtimeState.shouldThrow) {
+        throw new Error("wallet runtime failed after ready");
+      }
       React.useEffect(() => {
         onReady({ open: modalOpen });
       }, [onReady]);
@@ -37,8 +41,8 @@ function Probe() {
   );
 }
 
-function renderProvider(projectId: string | null) {
-  return render(
+function provider(projectId: string | null) {
+  return (
     <WalletProvider
       projectId={projectId}
       chains={POV_CHAINS}
@@ -49,13 +53,18 @@ function renderProvider(projectId: string | null) {
       appDescription="A resume"
     >
       <Probe />
-    </WalletProvider>,
+    </WalletProvider>
   );
+}
+
+function renderProvider(projectId: string | null) {
+  return render(provider(projectId));
 }
 
 afterEach(() => {
   cleanup();
   modalOpen.mockClear();
+  runtimeState.shouldThrow = false;
 });
 
 describe("WalletProvider", () => {
@@ -82,5 +91,23 @@ describe("WalletProvider", () => {
     expect(screen.getByRole("button", { name: "Open wallet" }).getAttribute("title")).toContain(
       "NEXT_PUBLIC_REOWN_PROJECT_ID",
     );
+  });
+
+  it("stops answering when the runtime fails after it was ready", async () => {
+    // React logs the caught error; this test is about the button, not the log.
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { rerender } = renderProvider("public-test-id");
+    const button = screen.getByRole("button", { name: "Open wallet" });
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+
+    runtimeState.shouldThrow = true;
+    rerender(provider("public-test-id"));
+
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
+    expect(button.getAttribute("title")).toContain("could not load");
+    fireEvent.click(button);
+    expect(modalOpen).not.toHaveBeenCalled();
+
+    consoleError.mockRestore();
   });
 });

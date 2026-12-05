@@ -2,6 +2,7 @@ import { cookieToInitialState, createConfig, createStorage } from "@wagmi/core";
 import { http } from "viem";
 import type { Chain } from "viem/chains";
 import { POV_CHAINS, toViemChain } from "@/lib/chains";
+import { getReownProjectId } from "@/lib/env";
 import type { Mode } from "@/lib/mode";
 import { connectionCookieStorage } from "@/lib/wallet/storage";
 
@@ -29,6 +30,29 @@ const cookieConfig = createConfig({
   multiInjectedProviderDiscovery: false,
 });
 
+/** The only cookie the browser may receive: wagmi's persisted connection state. */
+const STATE_COOKIE = "wagmi.store";
+
+/**
+ * Reduce the raw `Cookie` header to the one cookie the client component needs.
+ *
+ * Everything passed to a client component is serialized into the HTML and the
+ * RSC payload, so forwarding the header would expose unrelated cookies,
+ * HttpOnly ones included, to the page and to any injected script.
+ */
+export function wagmiCookieFrom(cookie: string | null | undefined): string | null {
+  if (cookie === null || cookie === undefined || cookie === "") {
+    return null;
+  }
+
+  const entry = cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${STATE_COOKIE}=`));
+
+  return entry ?? null;
+}
+
 /** Terminal when the cookie holds a live connection, default otherwise. */
 export function modeFromWagmiCookie(cookie: string | null | undefined): Mode {
   if (cookie === null || cookie === undefined || cookie === "") {
@@ -41,4 +65,30 @@ export function modeFromWagmiCookie(cookie: string | null | undefined): Mode {
   const state = cookieToInitialState(cookieConfig, cookie);
   const current = state?.current;
   return typeof current === "string" && current !== "" ? "terminal" : "default";
+}
+
+let reportedProjectIdError = false;
+
+/**
+ * The public project id, or `null` when the environment has none.
+ *
+ * A build refuses to ship without it, but a deployment can still be served with
+ * a different environment. That must disable the wallet, not fail every route:
+ * the resume has to render without it. The first failure is logged once.
+ */
+export function reownProjectIdOrNull(
+  source: Record<string, string | undefined> = process.env,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): string | null {
+  try {
+    return getReownProjectId(source, nodeEnv) ?? null;
+  } catch (error) {
+    if (!reportedProjectIdError) {
+      reportedProjectIdError = true;
+      console.error(
+        `[wallet] ${(error as Error).message}. The connect buttons stay disabled and the resume renders.`,
+      );
+    }
+    return null;
+  }
 }

@@ -95,6 +95,14 @@ describe("ProofOfVisitSection", () => {
     expect(() => fireEvent.click(button)).not.toThrow();
   });
 
+  it("disables the card's connect button and says why while the wallet is unavailable", () => {
+    renderSection();
+    const button = screen.getByRole("button", { name: "Connect wallet" });
+
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("title")).toContain("Wallet connection is unavailable");
+  });
+
   it("renders no email address or phone number", () => {
     const { container } = renderSection("fr");
     const text = container.textContent ?? "";

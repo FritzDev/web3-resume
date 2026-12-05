@@ -10,9 +10,9 @@ import { WalletProvider } from "@/components/wallet-provider";
 import { getMessagesForLocale } from "@/i18n/messages";
 import { routing } from "@/i18n/routing";
 import { getPovChainSetup } from "@/lib/chains/registry";
-import { getReownProjectId, getSiteUrl } from "@/lib/env";
+import { getSiteUrl } from "@/lib/env";
 import { buildLayoutMetadata } from "@/lib/seo";
-import { modeFromWagmiCookie } from "@/lib/wallet/server";
+import { modeFromWagmiCookie, reownProjectIdOrNull, wagmiCookieFrom } from "@/lib/wallet/server";
 import { fontBody, fontDisplay, fontMono } from "../fonts";
 import "../globals.css";
 
@@ -50,13 +50,16 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   }
 
   const { site: siteMessages, ui: uiMessages } = getMessagesForLocale(locale);
-  const cookie = (await headers()).get("cookie");
-  const projectId = getReownProjectId() ?? null;
+  // Only wagmi's own state reaches the client component: the raw header can hold
+  // HttpOnly cookies, and everything passed to a client component is serialized.
+  const wagmiCookie = wagmiCookieFrom((await headers()).get("cookie"));
+  const projectId = reownProjectIdOrNull();
   const { chains } = getPovChainSetup();
   const siteUrl = getSiteUrl();
   // The cookie drives the server-rendered personality, so a reload while
-  // connected never repaints the page from editorial to terminal.
-  const initialMode = projectId === null ? "default" : modeFromWagmiCookie(cookie);
+  // connected never repaints the page from editorial to terminal. Reading it
+  // makes the route dynamic on purpose: see docs/PLAN.md §4.
+  const initialMode = projectId === null ? "default" : modeFromWagmiCookie(wagmiCookie);
 
   return (
     <html lang={locale} data-mode={initialMode} className={fontVariables}>
@@ -72,7 +75,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
             <WalletProvider
               projectId={projectId}
               chains={chains}
-              cookies={cookie}
+              cookies={wagmiCookie}
               initialMode={initialMode}
               siteUrl={siteUrl.origin}
               appName={siteMessages.name}

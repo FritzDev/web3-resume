@@ -190,6 +190,14 @@ describe("ClaimCard", () => {
     }
   });
 
+  it("marks the connect button disabled and titled when the wallet is unavailable", () => {
+    renderCard("disconnected", { connectUnavailableReason: "Wallet connection is unavailable." });
+    const button = screen.getByRole("button", { name: COPY.connect });
+
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("title")).toBe("Wallet connection is unavailable.");
+  });
+
   it("links a pending mint to the selected chain's explorer with a shortened hash", () => {
     const hash = "0x4be1c0ffee09af";
     renderCard("minting", { txHash: hash });
