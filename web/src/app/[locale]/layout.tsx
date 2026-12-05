@@ -51,6 +51,11 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
     <html lang={locale} data-mode="default" className={fontVariables}>
       <body>
         <ModeProvider>
+          {/* First in the tab order, for keyboard and screen-reader visitors. Outside
+              `.site` so its fixed position is not tied to the size container. */}
+          <a className="skip-link" href="#main">
+            {siteMessages.skipToContent}
+          </a>
           {/* #top lives on the hero section (the header brand links to it). */}
           <div className="site">
             {/* The header is the first client component. It reads `ui` and `site`; widen this
