@@ -16,8 +16,12 @@ export type WalletModal = {
 export type WalletAccount = {
   address: `0x${string}`;
   chainId: number;
-  /** Display name from the chain registry. */
-  chainName: string;
+  /**
+   * Display name from the chain registry, or `null` when the wallet sits on a
+   * chain the site does not list: the header still offers Copy and Disconnect,
+   * naming the chain generically.
+   */
+  chainName: string | null;
   /** Disconnects the current wallet. */
   disconnect: () => void;
 };

@@ -36,12 +36,16 @@ vi.mock("@/components/use-active-section", () => ({
 
 const NAV: NavItem[] = en.nav;
 
-function renderHeader() {
-  return render(
+function header() {
+  return (
     <NextIntlClientProvider locale="en" messages={{ site: siteEn, ui: en.ui }}>
       <SiteHeader nav={NAV} />
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+}
+
+function renderHeader() {
+  return render(header());
 }
 
 function sheet() {
@@ -106,9 +110,9 @@ describe("SiteHeader", () => {
     expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
   });
 
-  it("replaces the connect pair with the account chip when a wallet is connected", () => {
+  it("replaces the connect pair with the account chip and focuses Connect after a disconnect", () => {
     const disconnect = connectAccount();
-    renderHeader();
+    const { rerender } = renderHeader();
 
     expect(screen.queryByRole("button", { name: "Connect wallet" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
@@ -125,9 +129,15 @@ describe("SiteHeader", () => {
 
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog", { name: "Account menu" })).toBeNull();
+
+    // The provider clears the account; the connect pair takes over and focus.
+    wallet.current = null;
+    rerender(header());
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Connect wallet" }));
   });
 
-  it("shows the account details in the phone sheet and closes it on disconnect", () => {
+  it("shows the account details in the phone sheet and returns focus when it disconnects", () => {
     const disconnect = connectAccount();
     renderHeader();
     const dialog = openMenu();
@@ -141,6 +151,7 @@ describe("SiteHeader", () => {
 
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
   });
 
   it("keeps the section being read when the language changes", () => {

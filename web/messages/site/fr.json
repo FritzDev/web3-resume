@@ -10,7 +10,9 @@
     "prompt": "fg@resume",
     "promptSuffix": ":~$",
     "terminalLanguage": "--lang",
-    "copied": "Adresse copiée"
+    "copied": "Adresse copiée",
+    "copyFailed": "Impossible de copier l’adresse. Sélectionnez l’adresse complète dans la ligne ci-dessus.",
+    "unknownChain": "Réseau {chainId}"
   },
   "location": "France",
   "hero": {

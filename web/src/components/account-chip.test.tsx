@@ -94,7 +94,9 @@ describe("AccountChip", () => {
 
     expect(writeText).toHaveBeenCalledWith(ADDRESS);
     expect(within(panel()).getByRole("button", { name: "Address copied" })).toBeTruthy();
-    expect(within(panel()).getByRole("status").textContent).toBe("Address copied");
+    // The label is the confirmation; the status region stays silent so screen
+    // readers hear it once.
+    expect(within(panel()).getByRole("status").textContent).toBe("");
 
     act(() => {
       vi.advanceTimersByTime(2000);
@@ -103,7 +105,7 @@ describe("AccountChip", () => {
     expect(within(panel()).getByRole("button", { name: "Copy address" })).toBeTruthy();
   });
 
-  it("leaves the label alone when the clipboard is unavailable", async () => {
+  it("says so and reveals the full address when the clipboard is unavailable", async () => {
     Reflect.deleteProperty(navigator, "clipboard");
     renderChip();
     fireEvent.click(chip());
@@ -113,7 +115,31 @@ describe("AccountChip", () => {
     });
 
     expect(within(panel()).getByRole("button", { name: "Copy address" })).toBeTruthy();
-    expect(screen.queryByRole("status")?.textContent).toBe("");
+    expect(within(panel()).getByRole("status").textContent).toContain("Could not copy");
+    expect(within(panel()).getByText(ADDRESS)).toBeTruthy();
+    expect(within(panel()).queryByText("0x7a3F…91cB")).toBeNull();
+  });
+
+  it("says so and reveals the full address when the clipboard refuses", async () => {
+    writeText.mockRejectedValue(new Error("denied"));
+    renderChip();
+    fireEvent.click(chip());
+
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole("button", { name: "Copy address" }));
+    });
+
+    expect(within(panel()).getByRole("status").textContent).toContain("Could not copy");
+    expect(within(panel()).getByText(ADDRESS)).toBeTruthy();
+  });
+
+  it("names a chain the site does not list by its id", () => {
+    renderChip(makeAccount({ chainId: 1, chainName: null }));
+
+    expect(chip().textContent).toContain("Chain 1");
+
+    fireEvent.click(chip());
+    expect(within(panel()).getByText("Chain 1")).toBeTruthy();
   });
 
   it("disconnects the account and closes the panel", () => {
@@ -127,6 +153,22 @@ describe("AccountChip", () => {
     expect(screen.queryByRole("dialog", { name: "Account menu" })).toBeNull();
   });
 
+  it("lets the header choose what a disconnect does", () => {
+    const account = makeAccount();
+    const onDisconnect = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" messages={{ site: siteEn, ui: en.ui }}>
+        <AccountChip account={account} onDisconnect={onDisconnect} />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(chip());
+    fireEvent.click(within(panel()).getByRole("button", { name: "Disconnect" }));
+
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+    expect(account.disconnect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Account menu" })).toBeNull();
+  });
+
   it("closes on Escape and returns focus to the button", () => {
     renderChip();
     fireEvent.click(chip());
@@ -137,7 +179,7 @@ describe("AccountChip", () => {
     expect(document.activeElement).toBe(chip());
   });
 
-  it("closes when the visitor clicks outside it", () => {
+  it("closes when the visitor clicks outside it and returns focus to the chip", () => {
     renderChip();
     fireEvent.click(chip());
     expect(panel()).toBeTruthy();
@@ -145,5 +187,29 @@ describe("AccountChip", () => {
     fireEvent.pointerDown(document.body);
 
     expect(screen.queryByRole("dialog", { name: "Account menu" })).toBeNull();
+    expect(document.activeElement).toBe(chip());
+  });
+
+  it("closes when focus leaves the panel", () => {
+    renderChip();
+    fireEvent.click(chip());
+    const copy = within(panel()).getByRole("button", { name: "Copy address" });
+    copy.focus();
+
+    fireEvent.focusOut(copy, { relatedTarget: document.body });
+
+    expect(screen.queryByRole("dialog", { name: "Account menu" })).toBeNull();
+  });
+
+  it("stays open while focus moves between its own controls", () => {
+    renderChip();
+    fireEvent.click(chip());
+    const copy = within(panel()).getByRole("button", { name: "Copy address" });
+    const disconnect = within(panel()).getByRole("button", { name: "Disconnect" });
+    copy.focus();
+
+    fireEvent.focusOut(copy, { relatedTarget: disconnect });
+
+    expect(panel()).toBeTruthy();
   });
 });

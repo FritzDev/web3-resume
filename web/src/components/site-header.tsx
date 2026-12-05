@@ -38,6 +38,8 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const connectRef = useRef<HTMLDivElement>(null);
+  const restoreConnectFocus = useRef(false);
   const sheetId = useId();
   const ids = useMemo(() => nav.map((item) => sectionIdFromHref(item.href)), [nav]);
   const active = useActiveSection(ids);
@@ -129,6 +131,24 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [menuOpen, closeMenu]);
 
+  // Disconnecting from the chip unmounts the focused panel button, so the
+  // connect pair that replaces it takes focus once the wallet has cleared.
+  const disconnectAccount = useCallback(() => {
+    restoreConnectFocus.current = true;
+    account?.disconnect();
+  }, [account]);
+
+  useEffect(() => {
+    if (account !== null || !restoreConnectFocus.current) {
+      return;
+    }
+
+    restoreConnectFocus.current = false;
+    const buttons = Array.from(connectRef.current?.querySelectorAll<HTMLElement>(".btn") ?? []);
+    const visible = buttons.find((button) => button.getClientRects().length > 0);
+    (visible ?? buttons[0])?.focus();
+  }, [account]);
+
   const linkClass = (href: string) =>
     active === sectionIdFromHref(href) ? "is-active" : undefined;
 
@@ -166,7 +186,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
 
             {/* Wallet slot: the connect pair while disconnected, the account chip
                 once a wallet is connected. The read-only note stays with the pair. */}
-            <div className="connect">
+            <div className="connect" ref={connectRef}>
               {account === null ? (
                 <>
                   <p className="connect-note only-desk">{t("connectNote")}</p>
@@ -174,7 +194,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
                   <ConnectButton compact className="only-mob" />
                 </>
               ) : (
-                <AccountChip account={account} />
+                <AccountChip account={account} onDisconnect={disconnectAccount} />
               )}
             </div>
 
@@ -249,7 +269,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
                 <AccountPanel
                   account={account}
                   onDisconnect={() => {
-                    closeSheet();
+                    closeMenu();
                     account.disconnect();
                   }}
                 />

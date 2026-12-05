@@ -8,6 +8,7 @@ import { cookieToInitialState, useConnection, useDisconnect, WagmiProvider } fro
 import { useMode } from "@/components/mode-provider";
 import { WalletModeSync } from "@/components/wallet-mode-sync";
 import { type RegisteredChain, toViemChain } from "@/lib/chains";
+import { connectedAccount } from "@/lib/wallet/account";
 import { createWalletAdapter } from "@/lib/wallet/config";
 import type { WalletAccount, WalletModal, WalletRuntimeProps } from "@/lib/wallet/types";
 
@@ -63,7 +64,8 @@ function WalletThemeSync() {
 
 /**
  * Publishes the connected account to `WalletProvider`, with the chain name from
- * the registry. The header consumes plain data, so it never imports wagmi.
+ * the registry when the site knows the chain. The header consumes plain data, so
+ * it never imports wagmi.
  */
 function WalletAccountSync({
   chains,
@@ -75,19 +77,10 @@ function WalletAccountSync({
   const { address, chainId, chain } = useConnection();
   const { mutate: disconnect } = useDisconnect();
   const end = useCallback(() => disconnect(undefined), [disconnect]);
-  const chainName =
-    chainId === undefined
-      ? undefined
-      : (chains.find((entry) => entry.id === chainId)?.name ?? chain?.name);
 
   useEffect(() => {
-    if (address === undefined || chainId === undefined || chainName === undefined) {
-      onAccount(null);
-      return;
-    }
-
-    onAccount({ address, chainId, chainName, disconnect: end });
-  }, [address, chainId, chainName, end, onAccount]);
+    onAccount(connectedAccount({ address, chainId, walletChainName: chain?.name }, chains, end));
+  }, [address, chainId, chain, chains, end, onAccount]);
 
   return null;
 }
