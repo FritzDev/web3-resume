@@ -210,6 +210,22 @@ describe("ClaimCard", () => {
     expect(container.textContent).toContain(COPY.claimed.body);
     expect(link.getAttribute("href")).toBe("https://beta.example");
     expect(link.textContent).toContain(COPY.claimed.viewOn);
+
+    // The header image already carries the description; the larger one is
+    // decorative, so the live region does not announce it twice.
+    const alts = [...container.querySelectorAll("img")].map((image) => image.getAttribute("alt"));
+    expect(alts).toEqual([COPY.artAlt, ""]);
+  });
+
+  it("links the confirmed claim and the pending mint to a given explorer URL", () => {
+    const url = "https://beta.example/tx/0x4be1c0ffee09af";
+
+    renderCard("claimed", { tokenId: "128", txHash: "0x4be1c0ffee09af", explorerUrl: url });
+    expect(screen.getByRole("link").getAttribute("href")).toBe(url);
+
+    cleanup();
+    renderCard("minting", { txHash: "0x4be1c0ffee09af", explorerUrl: url });
+    expect(screen.getByRole("link").getAttribute("href")).toBe(url);
   });
 
   it("renders no email address or phone number", () => {

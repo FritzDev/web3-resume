@@ -78,6 +78,7 @@ export const envSchema = z.object({
   UPSTASH_REDIS_REST_TOKEN: optionalText,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalText,
   TURNSTILE_SECRET_KEY: optionalText,
+  POV_STATES_PAGE: z.preprocess(unsetIfEmpty, z.literal("1").optional()),
   GITHUB_TOKEN: optionalText,
   RESEND_API_KEY: optionalText,
   CONTACT_FROM_EMAIL: optionalEmail,

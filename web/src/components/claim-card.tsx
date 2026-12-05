@@ -64,6 +64,12 @@ type ClaimCardProps = {
   txHash?: string;
   /** Token id, shown once the claim is confirmed. */
   tokenId?: string;
+  /**
+   * Full explorer link to the finished claim (its transaction, token or the
+   * visitor's address). When absent, the card falls back to the chain's
+   * explorer home page.
+   */
+  explorerUrl?: string;
   onConnect?: () => void;
   onSwitchChain?: () => void;
   onSelectChain?: (chainId: number) => void;
@@ -97,6 +103,7 @@ export function ClaimCard({
   copy,
   txHash,
   tokenId,
+  explorerUrl,
   onConnect,
   onSwitchChain,
   onSelectChain,
@@ -106,7 +113,9 @@ export function ClaimCard({
 }: ClaimCardProps) {
   const selected = chains.find((chain) => chain.id === selectedChainId) ?? chains[0];
   const other = otherChainOf(chains, selected.id);
-  const txUrl = txHash === undefined ? undefined : `${selected.explorerUrl}/tx/${txHash}`;
+  const claimUrl = explorerUrl ?? selected.explorerUrl;
+  const txUrl =
+    txHash === undefined ? undefined : (explorerUrl ?? `${selected.explorerUrl}/tx/${txHash}`);
 
   return (
     <div className="claim" aria-live="polite" data-state={state}>
@@ -231,7 +240,7 @@ export function ClaimCard({
       {state === "claimed" ? (
         <>
           <div className="won">
-            <Image src="/pov-nft.svg" alt={copy.artAlt} width={168} height={168} unoptimized />
+            <Image src="/pov-nft.svg" alt="" width={168} height={168} unoptimized />
             {tokenId === undefined ? null : (
               <p className="tok-n">
                 {copy.claimed.token} #{tokenId}
@@ -239,7 +248,7 @@ export function ClaimCard({
             )}
             <p>{copy.claimed.body}</p>
           </div>
-          <ExplorerLink href={selected.explorerUrl} newTab={copy.newTab}>
+          <ExplorerLink href={claimUrl} newTab={copy.newTab}>
             {copy.claimed.viewOn}
           </ExplorerLink>
         </>
@@ -249,7 +258,7 @@ export function ClaimCard({
         <>
           <Notice tone="ok" title={copy.already.title}>
             {copy.already.body}{" "}
-            <ExplorerLink href={selected.explorerUrl} newTab={copy.newTab} inline>
+            <ExplorerLink href={claimUrl} newTab={copy.newTab} inline>
               {copy.already.viewOn}
             </ExplorerLink>
           </Notice>

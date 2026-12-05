@@ -49,6 +49,7 @@ describe("parseEnv", () => {
       UPSTASH_REDIS_REST_TOKEN: "test",
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: "test",
       TURNSTILE_SECRET_KEY: "test",
+      POV_STATES_PAGE: "1",
       GITHUB_TOKEN: "test",
       RESEND_API_KEY: "test",
       CONTACT_FROM_EMAIL: "from@example.test",
@@ -56,6 +57,7 @@ describe("parseEnv", () => {
     });
 
     expect(env.NEXT_PUBLIC_POV_CHAIN_IDS).toEqual([88882, 84532]);
+    expect(env.POV_STATES_PAGE).toBe("1");
     expect(env.rpcUrls).toEqual({
       88882: "https://rpc.example.test/88882",
       84532: "https://rpc.example.test/84532",
@@ -152,6 +154,12 @@ describe("parseEnv", () => {
 
   it("rejects a malformed Redis URL", () => {
     expectRejection({ UPSTASH_REDIS_REST_URL: INVALID_VALUE }, "UPSTASH_REDIS_REST_URL");
+  });
+
+  it("accepts only 1 or unset for POV_STATES_PAGE", () => {
+    expect(parseEnv({ POV_STATES_PAGE: "1" }).POV_STATES_PAGE).toBe("1");
+    expect(parseEnv({ POV_STATES_PAGE: "" }).POV_STATES_PAGE).toBeUndefined();
+    expectRejection({ POV_STATES_PAGE: "true" }, "POV_STATES_PAGE");
   });
 
   it("rejects a malformed contact address", () => {
