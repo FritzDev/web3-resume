@@ -1,29 +1,46 @@
 import { getTranslations } from "next-intl/server";
-
-const REPOSITORY_URL = "https://github.com/FritzDev/web3-resume";
+import { Hero, type HeroCopy } from "@/components/hero";
 
 export default async function HomePage() {
-  const [t, site, ui] = await Promise.all([
-    getTranslations("site.placeholder"),
+  const [site, hero, ui] = await Promise.all([
     getTranslations("site"),
+    getTranslations("site.hero"),
     getTranslations("ui"),
   ]);
 
+  const copy: HeroCopy = {
+    name: site("name"),
+    role: ui("title"),
+    pitch: ui("pitch"),
+    location: site("location"),
+    locationLabel: ui("locationLabel"),
+    contact: ui("contact"),
+    newTab: ui("newTab"),
+    linkedin: hero("linkedin"),
+    photoAlt: ui("photoAlt"),
+    photoAltPx: ui("photoAltPx"),
+    comment: ui("comment"),
+    commands: {
+      whoami: hero("commands.whoami"),
+      role: hero("commands.role"),
+      about: hero("commands.about"),
+      location: hero("commands.location"),
+    },
+    portrait: {
+      file: hero("portrait.file"),
+      size: hero("portrait.size"),
+    },
+  };
+
   return (
-    <div className="placeholder">
-      <main className="placeholder-card">
-        <p className="placeholder-eyebrow">{site("name")}</p>
-        <h1 className="placeholder-title">{t("title")}</h1>
-        <p className="placeholder-role">{ui("title")}</p>
-        <p className="placeholder-lead">{t("lead")}</p>
-        <a className="btn btn-primary" href={REPOSITORY_URL} rel="noreferrer">
-          {t("link")}
-        </a>
+    <>
+      <main>
+        <Hero copy={copy} />
       </main>
       <footer className="placeholder-footer">
         <p>{site("name")}</p>
         <p>{site("legal")}</p>
       </footer>
-    </div>
+    </>
   );
 }
