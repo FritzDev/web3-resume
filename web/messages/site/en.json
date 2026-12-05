@@ -1,0 +1,17 @@
+{
+  "name": "François Grignon",
+  "title": "François Grignon — Backend & Blockchain Engineer",
+  "description": "Personal resume site of François Grignon, Backend & Blockchain Engineer. Under construction.",
+  "legal": "Portions © 2025 Reown, Inc. All Rights Reserved.",
+  "placeholder": {
+    "title": "Portfolio under construction",
+    "lead": "The full résumé, in English and French, and the Proof of Visit are on their way. The plan and the design kit are already public in the repository.",
+    "link": "Follow the project on GitHub"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Page not found",
+    "lead": "This page doesn’t exist. Head back to the home page.",
+    "back": "Back to home"
+  }
+}

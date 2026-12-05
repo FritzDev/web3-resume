@@ -1,0 +1,17 @@
+{
+  "name": "François Grignon",
+  "title": "François Grignon — Ingénieur Backend & Blockchain",
+  "description": "Site CV personnel de François Grignon, ingénieur Backend & Blockchain. En construction.",
+  "legal": "Portions © 2025 Reown, Inc. All Rights Reserved.",
+  "placeholder": {
+    "title": "Portfolio en construction",
+    "lead": "Le CV complet, en anglais et en français, et le Proof of Visit arrivent bientôt. Le plan et le kit de design sont déjà publics dans le dépôt.",
+    "link": "Suivre le projet sur GitHub"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Page introuvable",
+    "lead": "Cette page n’existe pas. Revenez à la page d’accueil.",
+    "back": "Retour à l’accueil"
+  }
+}
