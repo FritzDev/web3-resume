@@ -1,20 +1,24 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOOT_DURATION_MS, BOOT_STEP_MS, BootSequence } from "./boot-sequence";
+import { BOOT_DURATION_MS, BOOT_STEP_MS, type BootLine, BootSequence } from "./boot-sequence";
 
-const lines = ["one", "two", "three", "four", "five"];
-const values = ["ok", "read-only", "ok", "ok", "ok"];
+const lines: BootLine[] = [
+  { text: "one", value: "ok" },
+  { text: "address 0x7a3F…91cB", value: "read-only" },
+  { text: "three", value: "ok" },
+  { text: "four", value: "ok" },
+  { text: "five", value: "ok" },
+];
 
 function renderBoot(overrides: Partial<Parameters<typeof BootSequence>[0]> = {}) {
   const onDone = vi.fn();
   const onSkip = vi.fn();
 
-  render(
+  const result = render(
     <BootSequence
       title="SWITCHING TO TERMINAL MODE"
       lines={lines}
-      values={values}
       skipLabel="Skip"
       onDone={onDone}
       onSkip={onSkip}
@@ -22,7 +26,7 @@ function renderBoot(overrides: Partial<Parameters<typeof BootSequence>[0]> = {})
     />,
   );
 
-  return { onDone, onSkip };
+  return { onDone, onSkip, ...result };
 }
 
 function renderedLines() {
@@ -39,11 +43,12 @@ afterEach(() => {
 });
 
 describe("BootSequence", () => {
-  it("is a polite status region with the title and the first line", () => {
+  it("is a named, polite status region with the title and the first line", () => {
     renderBoot();
 
     const status = screen.getByRole("status");
     expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.getAttribute("aria-label")).toBe("SWITCHING TO TERMINAL MODE");
     expect(status.textContent).toContain("SWITCHING TO TERMINAL MODE");
     expect(renderedLines()).toEqual(["one"]);
   });
@@ -52,20 +57,17 @@ describe("BootSequence", () => {
     const { onDone } = renderBoot();
 
     act(() => vi.advanceTimersByTime(BOOT_STEP_MS));
-    expect(renderedLines()).toEqual(["one", "two"]);
+    expect(renderedLines()).toEqual(["one", "address 0x7a3F…91cB"]);
 
-    act(() => vi.advanceTimersByTime(BOOT_STEP_MS * 2));
-    expect(renderedLines()).toEqual(["one", "two", "three", "four"]);
-
-    act(() => vi.advanceTimersByTime(BOOT_STEP_MS));
-    expect(renderedLines()).toEqual(lines);
+    act(() => vi.advanceTimersByTime(BOOT_STEP_MS * 3));
+    expect(renderedLines()).toEqual(lines.map((line) => line.text));
 
     expect(onDone).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(BOOT_DURATION_MS));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the translated value column and the step count", () => {
+  it("shows each line's own value and the step count", () => {
     renderBoot();
 
     act(() => vi.advanceTimersByTime(BOOT_STEP_MS));
@@ -81,5 +83,33 @@ describe("BootSequence", () => {
 
     act(() => vi.advanceTimersByTime(BOOT_DURATION_MS * 2));
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to Skip, makes the page inert, and restores both on unmount", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Connect wallet";
+    document.body.append(trigger);
+    trigger.focus();
+
+    const { unmount } = renderBoot();
+    const skip = screen.getByRole("button", { name: /skip/i });
+
+    expect(document.activeElement).toBe(skip);
+    // Everything the overlay covers stops answering, so Tab cannot leave it.
+    for (const child of Array.from(document.body.children)) {
+      if (child.classList.contains("boot")) {
+        expect(child.hasAttribute("inert")).toBe(false);
+      } else {
+        expect(child.hasAttribute("inert")).toBe(true);
+      }
+    }
+
+    unmount();
+
+    expect(document.body.querySelector(".boot")).toBeNull();
+    expect(trigger.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.remove();
   });
 });

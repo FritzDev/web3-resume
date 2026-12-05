@@ -1,11 +1,11 @@
 import type { RegisteredChain } from "@/lib/chains";
 import type { Mode } from "@/lib/mode";
 
-/** The slice of AppKit's modal the connect buttons call. */
+/** The slice of AppKit's modal the connect buttons and the e2e bridge call. */
 export type WalletModal = {
   open: () => Promise<unknown>;
   /** Resolves once AppKit has finished hydrating the persisted connection. */
-  ready?: () => Promise<void>;
+  ready: () => Promise<void>;
 };
 
 export type WalletRuntimeProps = {

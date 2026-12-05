@@ -38,7 +38,15 @@ type WalletModeSyncProps = {
 export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
   const { status } = useAccount();
   const { setMode } = useMode();
-  const wasConnected = useRef(initialMode === "terminal");
+  // The server's cookie can describe a connection this tab has not seen yet:
+  // on a reload of a connected page AppKit first reports `reconnecting` and may
+  // report `disconnected` before it restores the account. That first
+  // `connected` completes the server-rendered state, so it is not a new
+  // connection and must neither reset the page nor replay the boot.
+  const awaitingInitialConnection = useRef(initialMode === "terminal");
+  // True once this tab has seen a connected account. Only a connection this tab
+  // saw end may reset the page.
+  const wasConnected = useRef(false);
   const [booting, setBooting] = useState(false);
   const introTimer = useRef<number | null>(null);
 
@@ -81,7 +89,9 @@ export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
 
   useEffect(() => {
     if (status === "connected") {
-      const isNewConnection = !wasConnected.current;
+      const completesServerState = awaitingInitialConnection.current;
+      awaitingInitialConnection.current = false;
+      const isNewConnection = !wasConnected.current && !completesServerState;
       wasConnected.current = true;
       setMode("terminal");
 
@@ -93,9 +103,11 @@ export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
     }
 
     // Only a connection this tab saw end may reset the page. The initial
-    // "disconnected" state must not overwrite the mode the server rendered.
+    // "disconnected" state must not overwrite the mode the server rendered, and
+    // neither may the transient one AppKit reports before it reconnects.
     if (status === "disconnected" && wasConnected.current) {
       wasConnected.current = false;
+      awaitingInitialConnection.current = false;
       setMode("default");
       setBooting(false);
       stopIntro();
@@ -111,12 +123,19 @@ export function WalletModeSync({ initialMode }: WalletModeSyncProps) {
   const rawLines = root.raw("bootLines");
   const lines = Array.isArray(rawLines) ? rawLines.map((line) => String(line)) : [];
   const ok = site("bootOk");
+  // Labels and values are built together, so the two columns cannot drift
+  // apart if the kit reorders its lines. The kit's address line (the one with a
+  // `0x` placeholder) is the only one whose value is not "ok": it carries the
+  // read-only badge, because the site only ever reads the address.
+  const entries = lines.map((text) => ({
+    text,
+    value: text.includes("0x") ? t("readOnly") : ok,
+  }));
 
   return (
     <BootSequence
       title={t("bootTitle")}
-      lines={lines}
-      values={[ok, t("readOnly"), ok, ok, ok]}
+      lines={entries}
       skipLabel={t("skip")}
       onDone={playIntro}
       onSkip={skipIntro}

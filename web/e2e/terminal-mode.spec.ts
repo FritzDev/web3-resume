@@ -49,7 +49,7 @@ test.describe("terminal mode after a wallet connection", () => {
 
     await expect(page.locator("html")).toHaveAttribute("data-mode", "terminal");
 
-    const boot = page.getByRole("status");
+    const boot = page.locator(".boot");
     await expect(boot).toBeVisible();
     await expect(boot).toContainText("SWITCHING TO TERMINAL MODE");
     await expect(boot).toContainText("wallet handshake");
@@ -67,28 +67,47 @@ test.describe("terminal mode after a wallet connection", () => {
     await page.goto("/fr");
     await connectWallet(page);
 
-    const boot = page.getByRole("status");
+    const boot = page.locator(".boot");
     await expect(boot).toContainText("PASSAGE EN MODE TERMINAL");
     await expect(boot).toContainText("poignée de main wallet");
-    await expect(page.getByRole("button", { name: /passer/i })).toBeVisible();
+    await expect(boot.getByRole("button", { name: /passer/i })).toBeVisible();
   });
 
   test("skip jumps to the final terminal state at once", async ({ page }) => {
     await page.goto("/en");
     await connectWallet(page);
 
-    await expect(page.getByRole("status")).toBeVisible();
-    await page.getByRole("button", { name: /skip/i }).click();
+    await expect(page.locator(".boot")).toBeVisible();
+    await page.locator(".boot").getByRole("button", { name: /skip/i }).click();
 
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.locator(".boot")).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-mode", "terminal");
+    expect(await page.locator("html").getAttribute("data-intro")).toBeNull();
+  });
+
+  test("skips with the keyboard, which starts on the Skip button", async ({ page }) => {
+    await page.goto("/en");
+    await connectWallet(page);
+
+    const boot = page.locator(".boot");
+    await expect(boot).toBeVisible();
+    // The overlay covers the page: focus moves into it, so Tab cannot walk
+    // through content the visitor cannot see and Enter skips at once.
+    await expect(boot.getByRole("button", { name: /skip/i })).toBeFocused();
+    await expect(page.locator(".site")).toHaveAttribute("inert", "");
+
+    await page.keyboard.press("Enter");
+
+    await expect(boot).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "terminal");
+    await expect(page.locator(".site")).not.toHaveAttribute("inert", "");
     expect(await page.locator("html").getAttribute("data-intro")).toBeNull();
   });
 
   test("a reload keeps terminal without booting", async ({ page }) => {
     await page.goto("/en");
     await connectWallet(page);
-    await expect(page.getByRole("status")).toHaveCount(0, { timeout: 3000 });
+    await expect(page.locator(".boot")).toHaveCount(0, { timeout: 3000 });
     await expect(page.locator("html")).toHaveAttribute("data-mode", "terminal");
 
     const response = await page.reload();
@@ -97,20 +116,20 @@ test.describe("terminal mode after a wallet connection", () => {
     expect(await response?.text()).toContain('data-mode="terminal"');
     await expect(page.locator("html")).toHaveAttribute("data-mode", "terminal");
     await page.waitForTimeout(400);
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.locator(".boot")).toHaveCount(0);
     expect(await page.locator("html").getAttribute("data-intro")).toBeNull();
   });
 
   test("disconnect restores the editorial personality", async ({ page }) => {
     await page.goto("/en");
     await connectWallet(page);
-    await expect(page.getByRole("status")).toHaveCount(0, { timeout: 3000 });
+    await expect(page.locator(".boot")).toHaveCount(0, { timeout: 3000 });
     await expect(page.locator("html")).toHaveAttribute("data-mode", "terminal");
 
     await disconnectWallet(page);
 
     await expect(page.locator("html")).toHaveAttribute("data-mode", "default");
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.locator(".boot")).toHaveCount(0);
     await expect(page.locator(".hero-default")).toBeVisible();
     await expect(page.locator(".claim")).toHaveAttribute("data-state", "disconnected");
   });

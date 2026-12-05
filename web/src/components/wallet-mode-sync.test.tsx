@@ -103,6 +103,34 @@ describe("WalletModeSync", () => {
     expect(htmlMode()).toBe("terminal");
   });
 
+  it("keeps terminal through the transient disconnected a reload reports", () => {
+    document.documentElement.dataset.mode = "terminal";
+    setStatus("reconnecting");
+    const { rerender } = renderSync("terminal");
+
+    const renderAt = (status: string) => {
+      setStatus(status);
+      rerender(
+        <ModeProvider initialMode="terminal">
+          <WalletModeSync initialMode="terminal" />
+        </ModeProvider>,
+      );
+    };
+
+    // AppKit's initial sync can report a disconnect before it reconnects.
+    act(() => renderAt("disconnected"));
+    expect(htmlMode()).toBe("terminal");
+
+    act(() => renderAt("connected"));
+    expect(htmlMode()).toBe("terminal");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(introAttribute()).toBeUndefined();
+
+    // The first connected completes the server state; a later disconnect is real.
+    act(() => renderAt("disconnected"));
+    expect(htmlMode()).toBe("default");
+  });
+
   it("restores default and clears a running intro on disconnect", () => {
     document.documentElement.dataset.mode = "terminal";
     setStatus("connected");

@@ -10,7 +10,7 @@ import { WalletProvider } from "@/components/wallet-provider";
 import { getMessagesForLocale } from "@/i18n/messages";
 import { routing } from "@/i18n/routing";
 import { getPovChainSetup } from "@/lib/chains/registry";
-import { getSiteUrl } from "@/lib/env";
+import { getSiteUrl, parseE2EMockWalletFlag } from "@/lib/env";
 import { buildLayoutMetadata } from "@/lib/seo";
 import { modeFromWagmiCookie, reownProjectIdOrNull, wagmiCookieFrom } from "@/lib/wallet/server";
 import { fontBody, fontDisplay, fontMono } from "../fonts";
@@ -54,8 +54,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   // HttpOnly cookies, and everything passed to a client component is serialized.
   const wagmiCookie = wagmiCookieFrom((await headers()).get("cookie"));
   const projectId = reownProjectIdOrNull();
-  // Only the Playwright server sets this; it never reaches a visitor's bundle as env.
-  const e2eMockWallet = process.env.E2E_MOCK_WALLET === "1";
+  // Only the Playwright server sets this; a Vercel production deployment
+  // refuses it, so the mock never reaches a visitor.
+  const e2eMockWallet = parseE2EMockWalletFlag();
   const { chains } = getPovChainSetup();
   const siteUrl = getSiteUrl();
   // The cookie drives the server-rendered personality, so a reload while

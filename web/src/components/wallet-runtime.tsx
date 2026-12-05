@@ -2,15 +2,17 @@
 
 import { type AppKitOptions, createAppKit, useAppKitTheme } from "@reown/appkit/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Chain } from "viem";
 import { cookieToInitialState, WagmiProvider } from "wagmi";
 import { useMode } from "@/components/mode-provider";
 import { WalletModeSync } from "@/components/wallet-mode-sync";
 import { toViemChain } from "@/lib/chains";
 import { createWalletAdapter } from "@/lib/wallet/config";
-import { installE2EWallet } from "@/lib/wallet/testing";
 import type { WalletModal, WalletRuntimeProps } from "@/lib/wallet/types";
+
+/** The Playwright-only module, loaded on demand so it stays out of the wallet chunk. */
+type E2EWalletModule = typeof import("@/lib/wallet/testing");
 
 type ThemeVariables = NonNullable<AppKitOptions["themeVariables"]>;
 
@@ -70,7 +72,7 @@ type RuntimeInstance = {
  * `WalletProvider` renders it beside the page, so a lazy chunk that fails to
  * load takes the wallet down, never the resume.
  */
-export default function WalletRuntime({
+function WalletRuntimeInstance({
   projectId,
   chains,
   cookies,
@@ -78,14 +80,18 @@ export default function WalletRuntime({
   siteUrl,
   appName,
   appDescription,
-  e2eMockWallet,
+  e2eWallet,
   onReady,
-}: WalletRuntimeProps) {
+}: WalletRuntimeProps & { e2eWallet: E2EWalletModule | null }) {
   const [queryClient] = useState(() => new QueryClient());
   const runtime = useRef<RuntimeInstance | null>(null);
 
   if (runtime.current === null) {
-    const adapter = createWalletAdapter({ chains, projectId, e2eMockWallet });
+    const adapter = createWalletAdapter({
+      chains,
+      projectId,
+      connectors: e2eWallet === null ? [] : [e2eWallet.e2eMockConnector()],
+    });
     const [firstChain, ...otherChains] = chains;
     const networks: [Chain, ...Chain[]] = [
       toViemChain(firstChain),
@@ -116,17 +122,23 @@ export default function WalletRuntime({
     [adapter, cookies],
   );
 
-  const open = useCallback(() => modal.open(), [modal]);
+  const walletModal = useMemo<WalletModal>(
+    () => ({
+      open: () => modal.open(),
+      ready: () => modal.ready(),
+    }),
+    [modal],
+  );
 
   useEffect(() => {
-    onReady({ open });
-  }, [onReady, open]);
+    onReady(walletModal);
+  }, [onReady, walletModal]);
 
   // End-to-end builds only: Playwright drives connect and disconnect through it.
   // Wait for AppKit's initialize(), whose connection sync would otherwise undo a
   // connect made while it was still running.
   useEffect(() => {
-    if (!e2eMockWallet) {
+    if (e2eWallet === null) {
       return;
     }
 
@@ -134,10 +146,20 @@ export default function WalletRuntime({
     let disposed = false;
 
     const install = async () => {
-      await modal.ready?.();
+      try {
+        await modal.ready();
+      } catch (error) {
+        // Without a ready AppKit the bridge's connect would be undone by the
+        // initial sync, so log it instead of leaving a bare timeout.
+        console.error(
+          "[wallet] AppKit never finished initializing; the e2e bridge stays off.",
+          error,
+        );
+        return;
+      }
 
       if (!disposed) {
-        cleanup = installE2EWallet(adapter.wagmiConfig);
+        cleanup = e2eWallet.installE2EWallet(adapter.wagmiConfig);
       }
     };
 
@@ -147,7 +169,7 @@ export default function WalletRuntime({
       disposed = true;
       cleanup?.();
     };
-  }, [adapter, modal, e2eMockWallet]);
+  }, [adapter, modal, e2eWallet]);
 
   return (
     <WagmiProvider config={adapter.wagmiConfig} initialState={initialState}>
@@ -157,4 +179,41 @@ export default function WalletRuntime({
       </QueryClientProvider>
     </WagmiProvider>
   );
+}
+
+/**
+ * Waits for the Playwright-only wallet module before mounting the runtime, so
+ * the mock connector and the `window` bridge are fetched only in the e2e build.
+ * A normal build imports nothing extra and mounts at once.
+ */
+export default function WalletRuntime(props: WalletRuntimeProps) {
+  const [e2eWallet, setE2EWallet] = useState<E2EWalletModule | null>(null);
+
+  useEffect(() => {
+    if (!props.e2eMockWallet) {
+      return;
+    }
+
+    let cancelled = false;
+
+    import("@/lib/wallet/testing")
+      .then((module) => {
+        if (!cancelled) {
+          setE2EWallet(module);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("[wallet] the end-to-end wallet module did not load.", error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [props.e2eMockWallet]);
+
+  if (props.e2eMockWallet && e2eWallet === null) {
+    return null;
+  }
+
+  return <WalletRuntimeInstance {...props} e2eWallet={e2eWallet} />;
 }
