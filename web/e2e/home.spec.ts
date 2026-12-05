@@ -3,7 +3,9 @@ import { expect, test } from "@playwright/test";
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_PATTERN = /(?:\+?\d[\s().-]?){9,}\d/;
 
-test("renders the English hero and keeps the Reown notice in the footer", async ({ page }) => {
+test("renders the English hero and experience, and keeps the Reown notice in the footer", async ({
+  page,
+}) => {
   const response = await page.goto("/en");
 
   expect(response?.status()).toBe(200);
@@ -16,6 +18,15 @@ test("renders the English hero and keeps the Reown notice in the footer", async 
   await expect(contact).toBeVisible();
   const box = await contact.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
+
+  const section = page.locator("section#experience");
+  await expect(section.getByRole("heading", { level: 2, name: "Experience" })).toBeVisible();
+  await expect(section.locator(".xp-co")).toHaveCount(3);
+  await expect(section.locator(".xp-co h3").first()).toHaveText("Chiliz");
+  await expect(section.locator(".xp-role h4").first()).toHaveText(
+    "Blockchain Engineer, Core Protocol team",
+  );
+  await expect(section.locator(".bul li").first()).toContainText("Chiliz Chain client");
 
   await expect(page.locator("footer")).toContainText(
     "Portions © 2025 Reown, Inc. All Rights Reserved.",
@@ -66,7 +77,9 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
       const bodyBackground = parse(body.backgroundColor);
       const pitch = document.querySelector(".pitch");
       const button = document.querySelector("a.btn");
-      if (!pitch || !button) throw new Error("missing hero elements");
+      const muted = document.querySelector(".xp-meta");
+      const accent = document.querySelector(".sec-n");
+      if (!pitch || !button || !muted || !accent) throw new Error("missing page elements");
 
       return {
         body: ratio(parse(body.color), bodyBackground),
@@ -75,6 +88,8 @@ test("keeps 4.5:1 text contrast in both personalities", async ({ page }) => {
           parse(getComputedStyle(button).color),
           parse(getComputedStyle(button).backgroundColor),
         ),
+        muted: ratio(parse(getComputedStyle(muted).color), bodyBackground),
+        accent: ratio(parse(getComputedStyle(accent).color), bodyBackground),
       };
     });
 
@@ -111,7 +126,7 @@ for (const locale of ["en", "fr"]) {
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("shows the final state without a transition", async ({ page }) => {
+  test("shows the hero's final state without a transition", async ({ page }) => {
     await page.goto("/en");
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
@@ -127,5 +142,34 @@ test.describe("reduced motion", () => {
         : Number.parseFloat(duration) * 1000;
       expect(milliseconds).toBeLessThanOrEqual(0.01);
     }
+  });
+
+  test("shows the experience's final state without animating", async ({ page }) => {
+    await page.goto("/en");
+
+    await expect(page.locator("section#experience .xp-co h3").first()).toHaveText("Chiliz");
+
+    const state = await page.evaluate(() => {
+      const role = getComputedStyle(document.querySelector(".xp-role") as HTMLElement);
+      const heading = getComputedStyle(document.querySelector(".sec-h h2 .d-only") as HTMLElement);
+      const head = getComputedStyle(document.querySelector(".xp-now") as HTMLElement);
+      const rail = getComputedStyle(document.querySelector(".xp") as HTMLElement, "::after");
+
+      return {
+        roleAnimation: role.animationName,
+        headingAnimation: heading.animationName,
+        headDisplay: head.display,
+        railAnimation: rail.animationName,
+        roleOpacity: role.opacity,
+        headingTransform: heading.transform,
+      };
+    });
+
+    expect(state.roleAnimation).toBe("none");
+    expect(state.headingAnimation).toBe("none");
+    expect(state.railAnimation).toBe("none");
+    expect(state.headDisplay).toBe("none");
+    expect(state.roleOpacity).toBe("1");
+    expect(state.headingTransform).toBe("none");
   });
 });

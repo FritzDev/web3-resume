@@ -30,7 +30,7 @@ test("sets no locale cookie, as the privacy note promises", async ({ page, conte
   expect(await context.cookies()).toEqual([]);
 });
 
-test("serves the English hero at /en", async ({ page }) => {
+test("serves the English hero and experience at /en", async ({ page }) => {
   const response = await page.goto("/en");
 
   expect(response?.status()).toBe(200);
@@ -38,9 +38,11 @@ test("serves the English hero at /en", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
   await expect(page.locator(".eyebrow")).toHaveText("Backend & Blockchain Engineer");
   await expect(page.locator(".pitch")).toContainText("7+ years of experience");
+  await expect(page.getByRole("heading", { level: 2, name: "Experience" })).toBeVisible();
+  await expect(page.locator("#experience .bul li").first()).toContainText("Chiliz Chain client");
 });
 
-test("serves the French hero at /fr", async ({ page }) => {
+test("serves the French hero and experience at /fr", async ({ page }) => {
   const response = await page.goto("/fr");
 
   expect(response?.status()).toBe(200);
@@ -48,6 +50,10 @@ test("serves the French hero at /fr", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("François Grignon");
   await expect(page.locator(".eyebrow")).toHaveText("Ingénieur Backend & Blockchain");
   await expect(page.locator(".pitch")).toContainText("7+ ans d’expérience");
+  await expect(page.getByRole("heading", { level: 2, name: "Expérience" })).toBeVisible();
+  await expect(page.locator("#experience .xp-role h4").first()).toHaveText(
+    "Ingénieur Blockchain, équipe Core Protocol",
+  );
   await expect(page.locator("footer")).toContainText(
     "Portions © 2025 Reown, Inc. All Rights Reserved.",
   );
