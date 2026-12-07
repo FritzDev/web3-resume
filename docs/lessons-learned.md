@@ -80,3 +80,5 @@ Mistakes worth not repeating, added by the agents (and reviewed in their PRs). O
 
 **L41 — An EIP's event signature is part of its interface: never redeclare a standard event with different arguments.** `ContractURIUpdated(string uri)` reused ERC-7572's event name but not its argument-less signature, so the topic hash differed and marketplaces watching for the standard event would never refresh after `setContractURI`. Copy the exact parameter list from the EIP (or the OpenZeppelin contract that already implements it, here `ERC6909ContentURI`), and cite the EIP in the NatSpec so the next reader checks the signature against the source standard.
 
+**L42 — A quoted word followed by more text is not one YAML scalar.** `run: "$RUNNER_TEMP/slither/bin/slither" .` reads as a quoted scalar with trailing content, so the workflow does not parse at all; no Solidity or web test sees it. Leave a `run:` command unquoted (or quote all of it including the arguments), and parse the workflow with a YAML parser (`ruby -ryaml -e 'YAML.load_file(".github/workflows/ci.yml")'`) before pushing.
+

@@ -1,0 +1,6 @@
+{
+  "compile_force_framework": "foundry",
+  "exclude_dependencies": true,
+  "filter_paths": "lib/,test/,script/",
+  "fail_on": "medium"
+}

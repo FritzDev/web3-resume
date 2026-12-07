@@ -8,9 +8,12 @@ chain the site lists.
 src/                  Solidity contracts (ProofOfVisit, ERC-5192 interface)
 test/                 unit, fuzz, invariant and deployment checks
 script/               deployment and deployment-check scripts
+scripts/              local gates CI runs (coverage)
 deployments/          one <chainId>.json per deployed contract
 schema/               the JSON Schema those files follow
 foundry.toml          pinned compiler, EVM version and chain configuration
+slither.config.json   static-analysis settings: foundry, src/ only, medium bar
+.gas-snapshot         gas per test, checked in CI
 ```
 
 The deploy script is #20. Until then `deployments/` holds only `.gitkeep` and
@@ -20,6 +23,8 @@ the check accepts it.
 
 - [Foundry](https://getfoundry.sh/) 1.10.0: `foundryup --install v1.10.0`.
   CI pins the same release.
+- Python 3, for Slither, only when running it locally. CI installs the pinned
+  Slither into its own virtualenv.
 - The pinned dependencies, as git submodules:
   `git submodule update --init` from the repository root.
 
@@ -40,6 +45,10 @@ Run them from `contracts/`.
 | `forge build` | Compile with the pinned solc |
 | `forge build --sizes` | Compile and show contract size margins |
 | `forge test -vvv` | Unit, fuzz, invariant and deployment checks |
+| `forge snapshot` | Write `.gas-snapshot`, after an intended gas change |
+| `forge snapshot --check` | Fail if any test's gas differs from `.gas-snapshot` |
+| `./scripts/check-coverage.sh` | Fail unless `src/` is 100% lines and branches |
+| `.venv/bin/slither .` | Static analysis, failing at medium and above |
 | `forge fmt --check` | Formatting (CI fails on a diff; `forge fmt` fixes it) |
 | `forge script script/CheckDeployments.s.sol:CheckDeployments` | Validate every deployment file |
 | `forge config --json` | Show the resolved config, including chain aliases |
@@ -55,6 +64,31 @@ $ forge config --json | jq '.rpc_endpoints'
 Foundry reads `contracts/.env` (ignored) or the shell environment. Copy the
 repository's `.env.example` there and fill the values you need; it is not
 `web/.env.local`.
+
+## Gates CI enforces
+
+Every change under `contracts/` must pass these gates. Run them locally before
+pushing; CI runs the same commands.
+
+- **Coverage.** `./scripts/check-coverage.sh` runs `forge coverage` and fails
+  unless every line and branch of `src/` is hit. Tests and scripts stay out of
+  the measurement: the bar is the contract's own code. Every change ships with
+  the tests that keep it at 100%.
+- **Static analysis.** Slither 0.11.4, failing at medium severity and above.
+  Install it once into an ignored virtualenv:
+  `python3 -m venv .venv && .venv/bin/pip install slither-analyzer==0.11.4`.
+  `slither.config.json` pins the Foundry framework, leaves `lib/`, `test/` and
+  `script/` out of the report, and sets the bar. An accepted finding is
+  excluded one at a time, with its reason: `slither-disable-next-line
+  <detector> -- <why>` above the line, or its own entry in
+  `slither.config.json`. Never lower the bar for a whole file.
+- **Gas.** `.gas-snapshot` is committed and `forge snapshot --check` fails when
+  any test's gas changes. Run `forge snapshot` and commit the file with the
+  intended change, so the difference is visible in the pull request.
+- **Size.** `forge build --sizes` fails when a runtime contract exceeds the
+  24 KB EIP-170 limit.
+
+`forge fmt --check`, `forge build` and `forge test` run beside them.
 
 ## Compiler and EVM version
 
