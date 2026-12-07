@@ -8,7 +8,10 @@
 #   Typecheck          pnpm typecheck
 #   Unit tests         pnpm test
 #   Contracts          forge fmt --check, forge build --sizes, forge test,
-#                      the deployments check
+#                      forge snapshot --check (contract tests), the deployments
+#                      check
+#   Contracts coverage scripts/check-coverage.sh: 100% of src/ lines and branches
+#   Contracts analysis Slither at medium and above, pinned
 #   Build              pnpm build, then uploads web/.next for the e2e shards
 #   E2E                `playwright test --shard=i/N`, one runner per shard of
 #                      the `pnpm test:e2e` suite (desktop, tablet, phone)
@@ -170,8 +173,69 @@ jobs:
       - name: Test
         run: forge test -vvv
 
+      - name: Check the gas snapshot
+        run: forge snapshot --check --no-match-contract DeploymentsTest
+
       - name: Check deployments
         run: forge script script/CheckDeployments.s.sol:CheckDeployments
+
+  contracts-coverage:
+    name: Contracts coverage
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Install the pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.0
+
+      - name: Check line and branch coverage of src/
+        run: ./scripts/check-coverage.sh
+
+  contracts-analysis:
+    name: Contracts static analysis
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+
+      # Slither compiles through the pinned Foundry toolchain, so it analyzes
+      # the same bytecode the deployment uses.
+      - name: Install the pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.0
+
+      - name: Install Slither
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/slither"
+          "$RUNNER_TEMP/slither/bin/pip" install --disable-pip-version-check -r requirements-slither.txt
+
+      # slither.config.json pins the framework, the paths and the medium bar.
+      - name: Analyze the contracts
+        run: $RUNNER_TEMP/slither/bin/slither .
 
   build:
     name: Build
@@ -355,6 +419,8 @@ jobs:
       - typecheck
       - unit
       - contracts
+      - contracts-coverage
+      - contracts-analysis
       - build
       - e2e
       - merge-e2e-reports
@@ -373,6 +439,8 @@ jobs:
           TYPECHECK: ${{ needs.typecheck.result }}
           UNIT: ${{ needs.unit.result }}
           CONTRACTS: ${{ needs.contracts.result }}
+          COVERAGE: ${{ needs.contracts-coverage.result }}
+          ANALYSIS: ${{ needs.contracts-analysis.result }}
           BUILD: ${{ needs.build.result }}
           E2E: ${{ needs.e2e.result }}
           MERGE: ${{ needs.merge-e2e-reports.result }}
@@ -410,6 +478,8 @@ jobs:
           check "Typecheck" "$TYPECHECK" "$web_skipped"
           check "Unit tests" "$UNIT" "$web_skipped"
           check "Contracts" "$CONTRACTS" "$contracts_skipped"
+          check "Contracts coverage" "$COVERAGE" "$contracts_skipped"
+          check "Contracts static analysis" "$ANALYSIS" "$contracts_skipped"
           check "Build" "$BUILD" "$web_skipped"
           check "E2E" "$E2E" "$web_skipped"
           check "Merge E2E reports" "$MERGE" "$merge_skipped"
