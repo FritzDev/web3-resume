@@ -37,8 +37,11 @@ Install Foundry 1.10.0 (`foundryup --install v1.10.0`) and the pinned dependenci
 | `forge build` | Compile with the pinned solc and EVM version |
 | `forge build --sizes` | Compile and show contract size margins; fails above 24 KB |
 | `forge test -vvv` | Unit, fuzz, invariant and deployment checks |
+| `FOUNDRY_PROFILE=invariant forge test --match-contract ProofOfVisitInvariantTest` | The invariant suite at the CI profile's runs and depth |
+| `FOUNDRY_PROFILE=ci-deep forge test --match-contract ProofOfVisitInvariantTest` | A deeper local invariant soak, documented for local runs |
+| `NEXT_PUBLIC_POV_CHAIN_IDS=… RPC_URL_<chainId>=… forge test --match-contract ProofOfVisitForkTest` | Deploy and claim on forks of the configured chains; skips with a message when no RPC is set |
 | `./scripts/check-coverage.sh` | Fail unless `src/` is 100% lines and branches |
-| `forge snapshot --check --no-match-contract DeploymentsTest` | Fail if a contract test's gas differs from `.gas-snapshot` (`forge snapshot --no-match-contract DeploymentsTest` rewrites it) |
+| `forge snapshot --check --no-match-contract "DeploymentsTest|ProofOfVisitFuzzTest|ProofOfVisitInvariantTest|ProofOfVisitForkTest"` | Fail if a contract test's gas differs from `.gas-snapshot` (the same command without `--check` rewrites it) |
 | `.venv/bin/slither .` | Static analysis at medium and above (pinned in `slither.config.json`) |
 | `forge fmt --check` | Formatting check (`forge fmt` writes the fixes) |
 | `forge script script/CheckDeployments.s.sol:CheckDeployments` | Validate every file in `deployments/` |

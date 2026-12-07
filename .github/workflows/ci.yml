@@ -8,10 +8,14 @@
 #   Typecheck          pnpm typecheck
 #   Unit tests         pnpm test
 #   Contracts          forge fmt --check, forge build --sizes, forge test,
-#                      forge snapshot --check (contract tests), the deployments
-#                      check
+#                      the invariant suite at the CI profile's runs and
+#                      depth, forge snapshot --check (contract tests), the
+#                      deployments check
 #   Contracts coverage scripts/check-coverage.sh: 100% of src/ lines and branches
 #   Contracts analysis Slither at medium and above, pinned
+#   Contracts fork tests  forge test on forks of Spicy and Base Sepolia, over
+#                      their public RPCs; reported, never gated: an RPC outage
+#                      must not block a merge, so CI gate does not need it
 #   Build              pnpm build, then uploads web/.next for the e2e shards
 #   E2E                `playwright test --shard=i/N`, one runner per shard of
 #                      the `pnpm test:e2e` suite (desktop, tablet, phone)
@@ -173,8 +177,13 @@ jobs:
       - name: Test
         run: forge test -vvv
 
+      # The invariant suite at the profile whose runs and depth the PR
+      # reporting it verified (see `invariant` in contracts/foundry.toml).
+      - name: Invariant tests at the CI profile
+        run: FOUNDRY_PROFILE=invariant forge test --match-contract ProofOfVisitInvariantTest -vvv
+
       - name: Check the gas snapshot
-        run: forge snapshot --check --no-match-contract DeploymentsTest
+        run: forge snapshot --check --no-match-contract "DeploymentsTest|ProofOfVisitFuzzTest|ProofOfVisitInvariantTest|ProofOfVisitForkTest"
 
       - name: Check deployments
         run: forge script script/CheckDeployments.s.sol:CheckDeployments
@@ -236,6 +245,41 @@ jobs:
       # slither.config.json pins the framework, the paths and the medium bar.
       - name: Analyze the contracts
         run: $RUNNER_TEMP/slither/bin/slither .
+
+  # Fork tests depend on two public testnet RPCs. An outage must not block a
+  # merge, so this job is deliberately not in `CI gate`: its status is
+  # reported on the pull request, nothing more. The endpoints are the
+  # chains' public ones — no key, nothing secret.
+  contracts-fork:
+    name: Contracts fork tests
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # forge-std and OpenZeppelin are pinned as submodules.
+          submodules: true
+
+      - name: Install the pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.0
+
+      # The chains the site is configured for, and their public RPCs: the
+      # same variables a local run sets (`RPC_URL_<chainId>`, never a key).
+      - name: Fork tests
+        run: forge test --match-contract ProofOfVisitForkTest -vvv
+        env:
+          NEXT_PUBLIC_POV_CHAIN_IDS: 88882,84532
+          RPC_URL_88882: https://spicy-rpc.chiliz.com
+          RPC_URL_84532: https://sepolia.base.org
 
   build:
     name: Build
