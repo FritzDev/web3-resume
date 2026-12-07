@@ -75,10 +75,11 @@ jobs:
             web=true
           fi
           echo "web=$web" >> "$GITHUB_OUTPUT"
-          # The Foundry project and its pinned dependencies; the workflow that
-          # runs its checks is included, so a CI change is exercised here too.
+          # The Foundry project and its pinned dependencies, the RPC/verifier
+          # variable names `foundry.toml` reads, and the workflow that runs its
+          # checks, so a CI change is exercised here too.
           contracts=false
-          if printf '%s\n' "$changed" | grep -Eq '^(contracts/|\.gitmodules$|\.github/workflows/ci\.yml$)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(contracts/|\.gitmodules$|\.env\.example$|\.github/workflows/ci\.yml$)'; then
             contracts=true
           fi
           echo "contracts=$contracts" >> "$GITHUB_OUTPUT"

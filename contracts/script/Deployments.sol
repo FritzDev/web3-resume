@@ -67,6 +67,7 @@ library Deployments {
         _requireKey(vm, path, json, "admin");
         _requireKey(vm, path, json, "minter");
         _requireKey(vm, path, json, "tokenUri");
+        _checkTypes(path, json);
         _requireAllowedKeys(vm, path, json);
         _checkOptionalFields(vm, path, json);
 
@@ -116,6 +117,162 @@ library Deployments {
         evm = vm.parseTomlString(toml, ".profile.default.evm_version");
     }
 
+    /// @dev Foundry's `parseJson*` cheatcodes coerce between JSON types: a quoted
+    /// number reads as a uint and a number reads as a string. The schema pins
+    /// the type of every field, so check the raw token before reading a value.
+    function _checkTypes(string memory file, string memory json) private pure {
+        _requireNumber(file, json, "chainId");
+        _requireNumber(file, json, "deployBlock");
+        _requireString(file, json, "name");
+        _requireString(file, json, "address");
+        _requireString(file, json, "transactionHash");
+        _requireString(file, json, "gitCommit");
+        _requireString(file, json, "compilerVersion");
+        _requireString(file, json, "evmVersion");
+        _requireString(file, json, "admin");
+        _requireString(file, json, "minter");
+        _requireString(file, json, "tokenUri");
+    }
+
+    function _requireString(string memory file, string memory json, string memory key) private pure {
+        _requireString(file, json, _path(key), key);
+    }
+
+    function _requireString(string memory file, string memory json, string[] memory path, string memory label)
+        private
+        pure
+    {
+        uint256 start = _valueStart(json, path);
+        if (start == type(uint256).max || bytes(json)[start] != 0x22) {
+            revert InvalidDeployment(file, string.concat(label, " must be a JSON string"));
+        }
+    }
+
+    function _requireNumber(string memory file, string memory json, string memory key) private pure {
+        _requireNumber(file, json, _path(key), key);
+    }
+
+    function _requireNumber(string memory file, string memory json, string[] memory path, string memory label)
+        private
+        pure
+    {
+        uint256 start = _valueStart(json, path);
+        if (start == type(uint256).max) {
+            revert InvalidDeployment(file, string.concat(label, " must be a JSON number"));
+        }
+        bytes1 first = bytes(json)[start];
+        if (first != 0x2d && (first < 0x30 || first > 0x39)) {
+            revert InvalidDeployment(file, string.concat(label, " must be a JSON number"));
+        }
+    }
+
+    function _path(string memory key) private pure returns (string[] memory path) {
+        path = new string[](1);
+        path[0] = key;
+    }
+
+    function _path(string memory outer, string memory inner) private pure returns (string[] memory path) {
+        path = new string[](2);
+        path[0] = outer;
+        path[1] = inner;
+    }
+
+    /// @dev Index of the first byte of the value at `path`, or `type(uint256).max`.
+    function _valueStart(string memory json, string[] memory path) private pure returns (uint256) {
+        bytes memory raw = bytes(json);
+        uint256 pos = _skipWhitespace(raw, 0);
+        for (uint256 depth = 0; depth < path.length; depth++) {
+            pos = _objectValueStart(raw, pos, path[depth]);
+            if (pos == type(uint256).max) return pos;
+        }
+        return pos;
+    }
+
+    /// @dev Find `wanted`'s value in the object that starts at `pos` (a `{`).
+    function _objectValueStart(bytes memory raw, uint256 pos, string memory wanted) private pure returns (uint256) {
+        if (pos >= raw.length || raw[pos] != 0x7b) return type(uint256).max;
+        pos = _skipWhitespace(raw, pos + 1);
+        while (pos < raw.length && raw[pos] != 0x7d) {
+            if (raw[pos] != 0x22) return type(uint256).max;
+            (string memory key, uint256 afterKey) = _readString(raw, pos);
+            pos = _skipWhitespace(raw, afterKey);
+            if (pos >= raw.length || raw[pos] != 0x3a) return type(uint256).max;
+            uint256 valueStart = _skipWhitespace(raw, pos + 1);
+            if (_equal(key, wanted)) return valueStart;
+            pos = _skipWhitespace(raw, _skipValue(raw, valueStart));
+            if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+        }
+        return type(uint256).max;
+    }
+
+    function _readString(bytes memory raw, uint256 pos) private pure returns (string memory value, uint256 next) {
+        uint256 start = pos + 1;
+        uint256 i = start;
+        while (i < raw.length) {
+            if (raw[i] == 0x5c) {
+                i += 2; // backslash: skip the escaped byte
+                continue;
+            }
+            if (raw[i] == 0x22) {
+                bytes memory text = new bytes(i - start);
+                for (uint256 j = 0; j < text.length; j++) {
+                    text[j] = raw[start + j];
+                }
+                return (string(text), i + 1);
+            }
+            i++;
+        }
+        return ("", raw.length);
+    }
+
+    function _skipValue(bytes memory raw, uint256 pos) private pure returns (uint256) {
+        if (pos >= raw.length) return pos;
+        bytes1 first = raw[pos];
+        if (first == 0x22) {
+            (, uint256 next) = _readString(raw, pos);
+            return next;
+        }
+        if (first == 0x7b || first == 0x5b) {
+            bytes1 close = first == 0x7b ? bytes1(0x7d) : bytes1(0x5d);
+            uint256 depth = 0;
+            while (pos < raw.length) {
+                if (raw[pos] == 0x22) {
+                    (, uint256 next) = _readString(raw, pos);
+                    pos = next;
+                    continue;
+                }
+                if (raw[pos] == first) {
+                    depth++;
+                } else if (raw[pos] == close) {
+                    depth--;
+                    if (depth == 0) return pos + 1;
+                }
+                pos++;
+            }
+            return raw.length;
+        }
+        while (pos < raw.length) {
+            bytes1 char = raw[pos];
+            if (
+                char == 0x2c || char == 0x7d || char == 0x5d || char == 0x20 || char == 0x09 || char == 0x0a
+                    || char == 0x0d
+            ) {
+                break;
+            }
+            pos++;
+        }
+        return pos;
+    }
+
+    function _skipWhitespace(bytes memory raw, uint256 pos) private pure returns (uint256) {
+        while (pos < raw.length) {
+            bytes1 char = raw[pos];
+            if (char != 0x20 && char != 0x09 && char != 0x0a && char != 0x0d) break;
+            pos++;
+        }
+        return pos;
+    }
+
     function _requireKey(Vm vm, string memory path, string memory json, string memory key) private view {
         if (!vm.keyExistsJson(json, string.concat(".", key))) {
             revert InvalidDeployment(path, string.concat("missing ", key));
@@ -132,9 +289,11 @@ library Deployments {
             _checkExplorer(vm, path, json);
         }
         if (vm.keyExistsJson(json, ".rpcUrl")) {
+            _requireString(path, json, _path("rpcUrl"), "rpcUrl");
             _requireHttpUrl(vm, path, json, ".rpcUrl", "rpcUrl");
         }
         if (vm.keyExistsJson(json, ".badge")) {
+            _requireString(path, json, _path("badge"), "badge");
             if (bytes(vm.parseJsonString(json, ".badge")).length == 0) {
                 revert InvalidDeployment(path, "badge is empty");
             }
@@ -152,6 +311,9 @@ library Deployments {
         _requireNestedKey(vm, path, json, ".nativeCurrency.name", "nativeCurrency.name");
         _requireNestedKey(vm, path, json, ".nativeCurrency.symbol", "nativeCurrency.symbol");
         _requireNestedKey(vm, path, json, ".nativeCurrency.decimals", "nativeCurrency.decimals");
+        _requireString(path, json, _path("nativeCurrency", "name"), "nativeCurrency.name");
+        _requireString(path, json, _path("nativeCurrency", "symbol"), "nativeCurrency.symbol");
+        _requireNumber(path, json, _path("nativeCurrency", "decimals"), "nativeCurrency.decimals");
         if (bytes(vm.parseJsonString(json, ".nativeCurrency.name")).length == 0) {
             revert InvalidDeployment(path, "nativeCurrency.name is empty");
         }
@@ -171,6 +333,8 @@ library Deployments {
         }
         _requireNestedKey(vm, path, json, ".explorer.name", "explorer.name");
         _requireNestedKey(vm, path, json, ".explorer.url", "explorer.url");
+        _requireString(path, json, _path("explorer", "name"), "explorer.name");
+        _requireString(path, json, _path("explorer", "url"), "explorer.url");
         if (bytes(vm.parseJsonString(json, ".explorer.name")).length == 0) {
             revert InvalidDeployment(path, "explorer.name is empty");
         }
@@ -297,7 +461,7 @@ library Deployments {
         return true;
     }
 
-    /// @dev A lowercase `0x`-prefixed hex string of exactly `length` bytes.
+    /// @dev A `0x`-prefixed hex string of exactly `length` characters, either case.
     function _isHex(string memory value, uint256 length) private pure returns (bool) {
         bytes memory raw = bytes(value);
         if (raw.length != length || raw[0] != 0x30 || raw[1] != 0x78) return false;

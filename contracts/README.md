@@ -151,7 +151,8 @@ Example, with placeholder values:
 }
 ```
 
-The check rejects a missing or extra field, a wrong address/hash/commit shape,
+The check rejects a missing or extra field, a field with the wrong JSON type
+(a quoted `chainId`, a numeric `name`), a wrong address/hash/commit shape,
 a `chainId` that differs from the file name, and a compiler or EVM version that
 differs from `foundry.toml`. `forge test` runs it on the committed files, and a
 test in `test/Deployments.t.sol` proves a malformed file makes it fail. CI also
