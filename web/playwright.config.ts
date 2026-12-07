@@ -23,6 +23,17 @@ export default defineConfig({
       },
     },
     {
+      // Between the phone and desktop projects, where the section nav gives way
+      // to the menu button (@container 1240px) and some grids drop a column
+      // (@container 1000px): a layout that only fits the two extremes overflows
+      // here without failing anything.
+      name: "tablet-900",
+      use: {
+        browserName: "chromium",
+        viewport: { width: 900, height: 800 },
+      },
+    },
+    {
       name: "phone-360",
       use: {
         browserName: "chromium",

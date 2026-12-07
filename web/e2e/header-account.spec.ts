@@ -104,10 +104,12 @@ test("Disconnect returns the header to the connect pair", async ({ page }) => {
   await expect(page.locator(".hdr .chip")).toHaveCount(0);
   await expect(page.locator(".hdr .connect .btn").filter({ visible: true })).toBeVisible();
 
-  // On a phone the sheet must offer the connect flow again too.
-  const menuButton = page.getByRole("button", { name: "Menu" });
-  if (await menuButton.isVisible()) {
-    await menuButton.click();
+  // On a phone the sheet must offer the connect flow again too. The menu button
+  // is also visible on a tablet, where the header bar still shows the pair and
+  // the sheet's phone-only connect block stays hidden, so gate on the width.
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width <= 760) {
+    await page.getByRole("button", { name: "Menu" }).click();
     await expect(
       page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Connect wallet" }),
     ).toBeVisible();
