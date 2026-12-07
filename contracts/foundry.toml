@@ -25,6 +25,24 @@ fs_permissions = [
   { access = "read", path = "./foundry.toml" },
 ]
 
+# The invariant suite's own profiles. The `default` profile runs a shallow
+# smoke pass so `forge test` stays quick; CI runs the `invariant` profile
+# (`FOUNDRY_PROFILE=invariant forge test --match-contract
+# ProofOfVisitInvariantTest`), and a deeper local soak before a deployment
+# can use `ci-deep`. The numbers are the ones the pull request reporting the
+# invariant suite (#37) verified; both profiles raise only runs and depth.
+[profile.default.invariant]
+runs = 16
+depth = 32
+
+[profile.invariant.invariant]
+runs = 600
+depth = 200
+
+[profile.ci-deep.invariant]
+runs = 2000
+depth = 500
+
 # One alias per supported chain. Each reads its endpoint from the environment,
 # so no RPC URL (and no key in it) is ever committed. `forge script` and `cast`
 # accept the alias: --rpc-url spicy, --rpc-url base_sepolia, ...

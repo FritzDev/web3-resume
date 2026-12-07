@@ -6,12 +6,12 @@ chain the site lists.
 
 ```
 src/                  Solidity contracts (ProofOfVisit, ERC-5192 interface)
-test/                 unit, fuzz, invariant and deployment checks
+test/                 unit, fuzz, invariant, fork and deployment checks
 script/               deploy, operate and deployment-check scripts
 scripts/              local gates CI runs (coverage)
 deployments/          one <chainId>.json per deployed contract
 schema/               the JSON Schema those files follow
-foundry.toml          pinned compiler, EVM version and chain configuration
+foundry.toml          pinned compiler, EVM version, chain and test profiles
 slither.config.json   static-analysis settings: foundry, src/ only, medium bar
 requirements-slither.txt Slither and its dependencies, pinned for CI
 .gas-snapshot         gas per contract test, checked in CI
@@ -43,8 +43,11 @@ Run them from `contracts/`.
 | `forge build` | Compile with the pinned solc |
 | `forge build --sizes` | Compile and show contract size margins |
 | `forge test -vvv` | Unit, fuzz, invariant and deployment checks |
-| `forge snapshot --no-match-contract DeploymentsTest` | Write `.gas-snapshot`, after an intended gas change |
-| `forge snapshot --check --no-match-contract DeploymentsTest` | Fail if any test's gas differs from `.gas-snapshot` |
+| `FOUNDRY_PROFILE=invariant forge test --match-contract ProofOfVisitInvariantTest` | The invariant suite at the CI profile's runs and depth (600 runs × depth 200) |
+| `FOUNDRY_PROFILE=ci-deep forge test --match-contract ProofOfVisitInvariantTest` | A deeper local invariant soak (2000 runs × depth 500), too slow for CI |
+| `NEXT_PUBLIC_POV_CHAIN_IDS=<ids> RPC_URL_<chainId>=<url> forge test --match-contract ProofOfVisitForkTest` | Deploy and claim on forks of the configured chains; a chain without its `RPC_URL_<chainId>` set is skipped with a message naming the variable |
+| `forge snapshot --no-match-contract "DeploymentsTest\|ProofOfVisitFuzzTest\|ProofOfVisitInvariantTest\|ProofOfVisitForkTest"` | Write `.gas-snapshot`, after an intended gas change |
+| `forge snapshot --check --no-match-contract "DeploymentsTest\|ProofOfVisitFuzzTest\|ProofOfVisitInvariantTest\|ProofOfVisitForkTest"` | Fail if any contract test's gas differs from `.gas-snapshot` |
 | `./scripts/check-coverage.sh` | Fail unless `src/` is 100% lines and branches |
 | `.venv/bin/slither .` | Static analysis, failing at medium and above |
 | `forge fmt --check` | Formatting (CI fails on a diff; `forge fmt` fixes it) |
@@ -88,16 +91,81 @@ pushing; CI runs the same commands.
   whole project, so it is a last resort and the pull request must justify it;
   never lower the bar for a whole file.
 - **Gas.** `.gas-snapshot` is committed and
-  `forge snapshot --check --no-match-contract DeploymentsTest` fails when a
-  contract test's gas changes. Run the same command without `--check` and
-  commit the file with the intended change, so the difference is visible in the
-  pull request. The deployment check's tests are left out: they read
-  directories with absolute paths, so their gas follows the checkout path and
-  can never match between a laptop and the runner.
+  `forge snapshot --check --no-match-contract "DeploymentsTest|ProofOfVisitFuzzTest|ProofOfVisitInvariantTest|ProofOfVisitForkTest"`
+  fails when a contract test's gas changes. Run the same command without
+  `--check` and commit the file with the intended change, so the difference
+  is visible in the pull request. The excluded suites are the ones whose gas
+  can never be reproducible: the deployment check's tests read directories
+  with absolute paths, so their gas follows the checkout path, and the fuzz,
+  invariant and fork suites run random or remote inputs, so their gas follows
+  the seed and the chain.
 - **Size.** `forge build --sizes` fails when a runtime contract exceeds the
   24 KB EIP-170 limit.
 
 `forge fmt --check`, `forge build` and `forge test` run beside them.
+
+## Testing beyond the unit suite
+
+`test/ProofOfVisit.fuzz.t.sol`, `test/ProofOfVisitInvariant.t.sol` and
+`test/ProofOfVisit.fork.t.sol` are the suites #37 added around the unit
+tests, looking for the cases the unit tests did not think of.
+
+- **Fuzz.** Every external function is driven with bounded random inputs
+  (addresses from the whole space plus the test actors, token ids around the
+  minted boundary, the two roles plus an unknown one, callers that hold no
+  role), and each test is an oracle: the expected outcome is derived from
+  the specification and the observed pre-call state, so any divergence
+  fails. The fuzz seed is not pinned, so these tests are excluded from
+  `.gas-snapshot`.
+- **Invariants.** A handler (`ProofOfVisitHandler`) is the only caller the
+  fuzzer drives: it mints, tries transfers and approvals, grants, revokes
+  and renounces roles, and sets the URIs, from random actors of a bounded
+  pool, recording what happened in ghost variables. The invariants it leaves
+  the contract against: no address holds more than one token; the balances
+  sum to `totalMinted()`; token ids are exactly `1..totalMinted()`; a
+  token's owner never changes after mint; `locked` is true for every minted
+  token; only an account holding `MINTER_ROLE` at the time ever minted; and
+  only the admin ever changed roles or the token URI. Each was shown to
+  catch a bug by breaking the rule it guards and watching it fail.
+- **Invariant profiles.** The default profile runs a shallow smoke pass
+  (16 runs × depth 32) so `forge test` stays quick. CI runs the `invariant`
+  profile, 600 runs × depth 200 (about a minute); a local soak before a
+  deployment can use `ci-deep`, 2000 runs × depth 500 (about ten minutes):
+  `FOUNDRY_PROFILE=ci-deep forge test --match-contract
+  ProofOfVisitInvariantTest`.
+- **Fork tests.** `ProofOfVisitForkTest` deploys the contract with the
+  deploy script on a fork of every chain in `NEXT_PUBLIC_POV_CHAIN_IDS` —
+  the same variable the site reads — and mints, attempts a transfer and
+  reads through it, proving the compiled bytecode and `evm_version` run on
+  each chain's real state. Each chain's endpoint comes from
+  `RPC_URL_<chainId>`; a chain without it is skipped with a message naming
+  the variable, and with no chain to test the whole test is skipped, so a
+  vacuous pass is never reported. CI runs them in their own job over the
+  chains' public RPCs, which an outage takes down: the job is reported on
+  the pull request but is not part of `CI gate`, so an outage never blocks
+  a merge.
+
+### Mutation testing
+
+[Gambit](https://github.com/Certora/gambit) generates the mutants; run it
+over the contract with the pinned compiler and remappings:
+
+```console
+gambit mutate --filename src/ProofOfVisit.sol --outdir <outdir> \
+  --solc_evm_version prague \
+  --solc_remappings "forge-std/=lib/forge-std/src/" \
+                   "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
+```
+
+`gambit` needs a `solc` 0.8.30 binary on the `PATH` (solc-select installs
+one; Foundry's own downloads live elsewhere). Then, for every mutant under
+`<outdir>/mutants/`: copy it over `src/ProofOfVisit.sol`, run
+`forge test`, restore the original — a mutant the suite cannot kill is a
+gap in the tests, and each must be closed with a new test or justified in
+the pull request that reports the run. This is not a CI gate: it runs once
+per contract change of note (the run before the first deployment is in
+#37's pull request); the current contract yields 22 mutants and a full
+kill run takes a few minutes.
 
 ## Compiler and EVM version
 
@@ -365,7 +433,9 @@ Configuration only; no contract code changes.
    the deployment check.
 7. Add the chain id to `NEXT_PUBLIC_POV_CHAIN_IDS` (comma-separated, order is
    the order the site offers) and set its `RPC_URL_<chainId>` where the site
-   runs too.
+   runs too. Add both to the fork-test job's env in
+   `.github/workflows/ci.yml` (its public RPC URL), so the fork tests cover
+   the new chain.
 8. Confirm the source is verified on the chain's explorer.
 
 ## Secrets
