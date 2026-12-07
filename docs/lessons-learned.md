@@ -66,3 +66,5 @@ Mistakes worth not repeating, added by the agents (and reviewed in their PRs). O
 
 **L34 — A matrix count written twice is a suite that silently runs in part.** The e2e shard total lived in the `shard:` list, the job name and `--shard=i/3`; dropping one shard from the list would have skipped a third of the tests and stayed green. Write the total once and derive it (`${{ strategy.job-total }}` for a single-axis matrix), and keep what `next start` never reads, such as `web/.next/cache`, out of the artifact with a `!` pattern.
 
+**L35 — `getByRole` matches names by substring, so "Menu" also finds the account chip.** A phone-sheet test in the connected state asked for the `Menu` button and hit a strict-mode violation: the chip's accessible name ends in "Account menu" (its sr-only span). Pass `{ exact: true }` or scope to `.menu-btn` whenever the account chip can be on screen.
+
