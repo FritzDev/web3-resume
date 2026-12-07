@@ -1,7 +1,9 @@
 import { defineConfig } from "@playwright/test";
 import { E2E_SITE_URL } from "./e2e/site";
 
-const PORT = 3100;
+// Overridable so a worktree or a stale server already on 3100 does not block
+// the whole suite; `PLAYWRIGHT_PORT=3101 pnpm test:e2e` uses a spare port.
+const PORT = process.env.PLAYWRIGHT_PORT ?? "3100";
 const baseURL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
