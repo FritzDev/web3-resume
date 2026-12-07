@@ -75,6 +75,8 @@ describe("parseEnv", () => {
       POV_ADMIN: `0x${"1".repeat(40)}`,
       POV_MINTER: `0x${"2".repeat(40)}`,
       POV_TOKEN_URI: "ipfs://bafybeigdyrzt",
+      POV_FORCE_REDEPLOY: "true",
+      POV_CHAIN_NAME: "Base Sepolia",
       ETHERSCAN_API_KEY: "test",
       RELAYER_PRIVATE_KEY: `0x${"3".repeat(64)}`,
       UPSTASH_REDIS_REST_URL: "https://redis.example.test",
@@ -182,6 +184,24 @@ describe("parseEnv", () => {
 
   it("rejects a malformed token URI", () => {
     expectRejection({ POV_TOKEN_URI: INVALID_VALUE }, "POV_TOKEN_URI");
+  });
+
+  it("accepts only true or unset for POV_FORCE_REDEPLOY, like the deploy script", () => {
+    expect(parseEnv({ POV_FORCE_REDEPLOY: "true" }).POV_FORCE_REDEPLOY).toBe("true");
+    expect(parseEnv({ POV_FORCE_REDEPLOY: "" }).POV_FORCE_REDEPLOY).toBeUndefined();
+    // ScriptInputs.force compares against the exact string, so any other value
+    // would be silently ignored and the recorded contract kept, not redeployed.
+    expectRejection({ POV_FORCE_REDEPLOY: "TRUE" }, "POV_FORCE_REDEPLOY");
+    expectRejection({ POV_FORCE_REDEPLOY: "yes" }, "POV_FORCE_REDEPLOY");
+  });
+
+  it("rejects a POV_CHAIN_NAME that would corrupt the deployment record's JSON", () => {
+    expect(parseEnv({ POV_CHAIN_NAME: "" }).POV_CHAIN_NAME).toBeUndefined();
+    for (const name of ['Test "Chain"', "Back\\slash", "New\nline"]) {
+      const error = expectRejection({ POV_CHAIN_NAME: name }, "POV_CHAIN_NAME");
+      expect(error.message).not.toContain(name);
+      expect(JSON.stringify(error.issues)).not.toContain(name);
+    }
   });
 
   it("rejects a malformed Redis URL", () => {

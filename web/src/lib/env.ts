@@ -58,6 +58,42 @@ const optionalTokenUri = z.preprocess(
     .refine((value) => TOKEN_URI_PREFIX_PATTERN.test(value), TOKEN_URI_MESSAGE)
     .optional(),
 );
+/**
+ * The chain name the deploy script writes to `deployments/<chainId>.json`.
+ * It lands in a JSON file the deployment check parses, so a quote, a backslash
+ * or a control character is refused outright — mirroring `_requireJsonSafe`
+ * in `contracts/script/ScriptInputs.sol`, which rejects the same characters.
+ */
+function isJsonUnsafe(value: string): boolean {
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (char === '"' || char === "\\" || code < 0x20) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const optionalChainName = z.preprocess(
+  unsetIfEmpty,
+  z
+    .string()
+    .min(1)
+    .refine(
+      (value) => !isJsonUnsafe(value),
+      "must not contain quotes, backslashes or control characters",
+    )
+    .optional(),
+);
+
+/**
+ * The deploy script's redeploy switch. Like `POV_STATES_PAGE` it is read on
+ * its own, but by Foundry, never by the site: `ScriptInputs.force` compares
+ * the value against the exact string "true", so nothing else is accepted — a
+ * "TRUE" would otherwise be silently ignored and the old contract kept.
+ */
+const optionalForceRedeploy = z.preprocess(unsetIfEmpty, z.literal("true").optional());
+
 const optionalEmail = z.preprocess(unsetIfEmpty, z.email().optional());
 const optionalAddress = z.preprocess(
   unsetIfEmpty,
@@ -89,6 +125,9 @@ export const envSchema = z.object({
   POV_ADMIN: optionalAddress,
   POV_MINTER: optionalAddress,
   POV_TOKEN_URI: optionalTokenUri,
+  /** Foundry script inputs: reread by the scripts, never by the site. */
+  POV_FORCE_REDEPLOY: optionalForceRedeploy,
+  POV_CHAIN_NAME: optionalChainName,
   ETHERSCAN_API_KEY: optionalText,
   /** Foundry's Routescan (Chiliscan) verifier key; unused by the site itself. */
   CHILIZ_VERIFIER_API_KEY: optionalText,
