@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/FritzDev/web3-resume/contracts/schema/deployment.schema.json",
+  "title": "ProofOfVisit deployment",
+  "description": "One deployed ProofOfVisit contract, at contracts/deployments/<chainId>.json. The file name is the chain id; the site reads it at build time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "chainId",
+    "name",
+    "address",
+    "deployBlock",
+    "transactionHash",
+    "gitCommit",
+    "compilerVersion",
+    "evmVersion",
+    "admin",
+    "minter",
+    "tokenUri"
+  ],
+  "properties": {
+    "chainId": {
+      "description": "Must equal the file name (without .json) and the chain the contract is deployed on.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "name": {
+      "description": "Human-readable chain name. The site uses it only when its chain library does not know the chain.",
+      "type": "string",
+      "minLength": 1
+    },
+    "address": {
+      "description": "The deployed ProofOfVisit contract.",
+      "$ref": "#/$defs/address"
+    },
+    "deployBlock": {
+      "description": "Block the deployment transaction was mined in.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "transactionHash": {
+      "description": "The deployment transaction.",
+      "$ref": "#/$defs/transactionHash"
+    },
+    "gitCommit": {
+      "description": "Full commit the deployed bytecode was built from.",
+      "$ref": "#/$defs/gitCommit"
+    },
+    "compilerVersion": {
+      "description": "Must equal the pinned solc in foundry.toml, without build metadata.",
+      "$ref": "#/$defs/compilerVersion"
+    },
+    "evmVersion": {
+      "description": "Must equal the pinned evm_version in foundry.toml. It is the same for every chain.",
+      "const": "prague"
+    },
+    "admin": {
+      "description": "Address that manages roles.",
+      "$ref": "#/$defs/address"
+    },
+    "minter": {
+      "description": "Address allowed to mint (the relayer).",
+      "$ref": "#/$defs/address"
+    },
+    "tokenUri": {
+      "description": "Immutable metadata URI, identical for every token.",
+      "$ref": "#/$defs/tokenUri"
+    },
+    "nativeCurrency": {
+      "description": "Optional; the site uses it only when its chain library does not know the chain.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "symbol", "decimals"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "symbol": { "type": "string", "minLength": 1 },
+        "decimals": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "explorer": {
+      "description": "Optional; the site uses it only when its chain library does not know the chain.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https?://[^/?#]+" }
+      }
+    },
+    "rpcUrl": {
+      "description": "Optional public RPC for a chain the site's chain library does not know.",
+      "type": "string",
+      "pattern": "^https?://[^/?#]+"
+    },
+    "badge": {
+      "description": "Optional presentation token for the chain badge.",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "address": {
+      "type": "string",
+      "pattern": "^0x[0-9a-fA-F]{40}$"
+    },
+    "transactionHash": {
+      "type": "string",
+      "pattern": "^0x[0-9a-fA-F]{64}$"
+    },
+    "gitCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "compilerVersion": {
+      "type": "string",
+      "pattern": "^0\\.8\\.[0-9]+$"
+    },
+    "tokenUri": {
+      "type": "string",
+      "pattern": "^(ipfs|https|ar)://\\S+$"
+    }
+  }
+}

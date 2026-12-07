@@ -90,6 +90,8 @@ export const envSchema = z.object({
   POV_MINTER: optionalAddress,
   POV_TOKEN_URI: optionalTokenUri,
   ETHERSCAN_API_KEY: optionalText,
+  /** Foundry's Routescan (Chiliscan) verifier key; unused by the site itself. */
+  CHILIZ_VERIFIER_API_KEY: optionalText,
   RELAYER_PRIVATE_KEY: optionalPrivateKey,
   UPSTASH_REDIS_REST_URL: optionalHttpUrl,
   UPSTASH_REDIS_REST_TOKEN: optionalText,
