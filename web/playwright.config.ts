@@ -1,7 +1,17 @@
 import { defineConfig } from "@playwright/test";
 import { E2E_SITE_URL } from "./e2e/site";
 
-const PORT = 3100;
+// Overridable so a worktree or a stale server already on 3100 does not block
+// the whole suite; `PLAYWRIGHT_PORT=3101 pnpm test:e2e` uses a spare port.
+// An empty, non-numeric or out-of-range value would otherwise become a broken
+// URL and a `--port` the server rejects, discovered only after a full build.
+const rawPort = process.env.PLAYWRIGHT_PORT?.trim() || "3100";
+if (!/^\d+$/.test(rawPort) || Number(rawPort) < 1 || Number(rawPort) > 65535) {
+  throw new Error(
+    `PLAYWRIGHT_PORT must be a port number between 1 and 65535, got "${process.env.PLAYWRIGHT_PORT}".`,
+  );
+}
+const PORT = rawPort;
 const baseURL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
