@@ -26,7 +26,20 @@ Run from the repository root. Node 24.15 or newer (`.nvmrc`) and the pnpm versio
 | `pnpm start` | Serve the production build |
 | `pnpm test:e2e` | Playwright at desktop 1280 px, tablet 900 px and phone 360 px. It builds and starts the app on port 3100 (set `PLAYWRIGHT_PORT` when another server holds it, e.g. `PLAYWRIGHT_PORT=3101`); install Chromium once with `pnpm -C web exec playwright install chromium` |
 
-Copy `.env.example` to `web/.env.local` (ignored) and fill only what you need. Every variable is optional for `pnpm dev`, but `pnpm build` and `pnpm start` need `SITE_URL` (or a Vercel deployment host) because a production build and the server-side routes refuse to guess the site's public origin, and a production build also needs `NEXT_PUBLIC_REOWN_PROJECT_ID` (public, not a secret) so the wallet is not shipped disabled; `web/src/lib/env.ts` validates them on the server. Never print or commit a value. The Foundry commands arrive with the `contracts/` issue.
+Copy `.env.example` to `web/.env.local` (ignored) and fill only what you need. Every variable is optional for `pnpm dev`, but `pnpm build` and `pnpm start` need `SITE_URL` (or a Vercel deployment host) because a production build and the server-side routes refuse to guess the site's public origin, and a production build also needs `NEXT_PUBLIC_REOWN_PROJECT_ID` (public, not a secret) so the wallet is not shipped disabled; `web/src/lib/env.ts` validates them on the server. Never print or commit a value.
+
+### Contracts
+
+Install Foundry 1.10.0 (`foundryup --install v1.10.0`) and the pinned dependencies (`git submodule update --init` from the repository root), then run these from `contracts/`. `contracts/README.md` has the deployment format and the "Add a chain" checklist.
+
+| Command | What it does |
+|---|---|
+| `forge build` | Compile with the pinned solc and EVM version |
+| `forge build --sizes` | Compile and show contract size margins |
+| `forge test -vvv` | Unit, fuzz, invariant and deployment checks |
+| `forge fmt --check` | Formatting check (`forge fmt` writes the fixes) |
+| `forge script script/CheckDeployments.s.sol:CheckDeployments` | Validate every file in `deployments/` |
+| `forge config --json` | Resolved config, including the four chain aliases |
 
 ## Source of truth
 - Look and feel: `design-kit/prototype/index.html` (open it; use the Prototype controls panel). `design-kit/prototype/pov-states.html` shows the 11 claim states.

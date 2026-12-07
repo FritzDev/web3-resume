@@ -7,6 +7,8 @@
 #   Lint               pnpm check
 #   Typecheck          pnpm typecheck
 #   Unit tests         pnpm test
+#   Contracts          forge fmt --check, forge build --sizes, forge test,
+#                      the deployments check
 #   Build              pnpm build, then uploads web/.next for the e2e shards
 #   E2E                `playwright test --shard=i/N`, one runner per shard of
 #                      the `pnpm test:e2e` suite (desktop, tablet, phone)
@@ -15,7 +17,8 @@
 #   CI gate            the only required check
 #
 # The local equivalents are the commands in CLAUDE.md: `pnpm check`,
-# `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e`.
+# `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e`, plus the
+# Foundry commands under contracts/.
 
 name: CI
 
@@ -39,6 +42,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       web: ${{ steps.filter.outputs.web }}
+      contracts: ${{ steps.filter.outputs.contracts }}
     steps:
       - name: Check out the full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +59,7 @@ jobs:
           if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             echo "No base commit to diff against; running every job."
             echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "contracts=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --name-only "$base" "$GITHUB_SHA")"
@@ -64,13 +69,19 @@ jobs:
           # files, the files outside web/ that its tests and Next config read
           # (design-kit/content, contracts/deployments, .env.example), the
           # workspace toolchain files, and this workflow with its setup action.
-          # When unsure, run the web jobs. A contracts/** entry belongs here when
-          # the contracts jobs (#18, #38) arrive.
+          # When unsure, run the web jobs.
           web=false
           if printf '%s\n' "$changed" | grep -Eq '^(web/|design-kit/content/|contracts/deployments/|\.env\.example$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|\.github/workflows/ci\.yml$|\.github/actions/)'; then
             web=true
           fi
           echo "web=$web" >> "$GITHUB_OUTPUT"
+          # The Foundry project and its pinned dependencies; the workflow that
+          # runs its checks is included, so a CI change is exercised here too.
+          contracts=false
+          if printf '%s\n' "$changed" | grep -Eq '^(contracts/|\.gitmodules$|\.github/workflows/ci\.yml$)'; then
+            contracts=true
+          fi
+          echo "contracts=$contracts" >> "$GITHUB_OUTPUT"
 
   lint:
     name: Lint
@@ -125,6 +136,41 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+  contracts:
+    name: Contracts
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # forge-std and OpenZeppelin are pinned as submodules. Their own test
+          # dependencies are not needed to build the contracts.
+          submodules: true
+
+      - name: Install the pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.0
+
+      - name: Check formatting
+        run: forge fmt --check
+
+      - name: Build and check contract sizes
+        run: forge build --sizes
+
+      - name: Test
+        run: forge test -vvv
+
+      - name: Check deployments
+        run: forge script script/CheckDeployments.s.sol:CheckDeployments
 
   build:
     name: Build
@@ -307,6 +353,7 @@ jobs:
       - lint
       - typecheck
       - unit
+      - contracts
       - build
       - e2e
       - merge-e2e-reports
@@ -319,10 +366,12 @@ jobs:
         shell: bash
         env:
           WEB: ${{ needs.changes.outputs.web }}
+          CONTRACTS_CHANGED: ${{ needs.changes.outputs.contracts }}
           CHANGES: ${{ needs.changes.result }}
           LINT: ${{ needs.lint.result }}
           TYPECHECK: ${{ needs.typecheck.result }}
           UNIT: ${{ needs.unit.result }}
+          CONTRACTS: ${{ needs.contracts.result }}
           BUILD: ${{ needs.build.result }}
           E2E: ${{ needs.e2e.result }}
           MERGE: ${{ needs.merge-e2e-reports.result }}
@@ -348,6 +397,8 @@ jobs:
           # cannot affect them; the merge job only when e2e had nothing to report.
           web_skipped=false
           [ "$WEB" = "true" ] || web_skipped=true
+          contracts_skipped=false
+          [ "$CONTRACTS_CHANGED" = "true" ] || contracts_skipped=true
           merge_skipped=false
           if [ "$web_skipped" = "true" ] || [ "$E2E" = "success" ]; then
             merge_skipped=true
@@ -357,6 +408,7 @@ jobs:
           check "Lint" "$LINT" "$web_skipped"
           check "Typecheck" "$TYPECHECK" "$web_skipped"
           check "Unit tests" "$UNIT" "$web_skipped"
+          check "Contracts" "$CONTRACTS" "$contracts_skipped"
           check "Build" "$BUILD" "$web_skipped"
           check "E2E" "$E2E" "$web_skipped"
           check "Merge E2E reports" "$MERGE" "$merge_skipped"

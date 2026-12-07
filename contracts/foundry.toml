@@ -1,0 +1,39 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+# Pinned so every machine and CI produce the same bytecode. Chiliz documents
+# 0.8.30 as its compiler ceiling; see contracts/README.md.
+solc = "0.8.30"
+auto_detect_solc = false
+# One version for every chain. Spicy, Chiliz Chain, Base Sepolia and Base all
+# run Prague; see contracts/README.md for how this was checked.
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 200
+# The deployment check reads and writes deployments/, and reads the versions it
+# validates against from foundry.toml. Nothing else is readable or writable.
+fs_permissions = [
+  { access = "read-write", path = "./deployments" },
+  { access = "read", path = "./foundry.toml" },
+]
+
+# One alias per supported chain. Each reads its endpoint from the environment,
+# so no RPC URL (and no key in it) is ever committed. `forge script` and `cast`
+# accept the alias: --rpc-url spicy, --rpc-url base_sepolia, ...
+[rpc_endpoints]
+spicy = "${RPC_URL_88882}"
+base_sepolia = "${RPC_URL_84532}"
+chiliz = "${RPC_URL_88888}"
+base = "${RPC_URL_8453}"
+
+# Verification entries. Base chains use Etherscan v2 with ETHERSCAN_API_KEY;
+# the Chiliz chains use Routescan (Chiliscan), whose API accepts any non-empty
+# key for `forge verify-contract`. See contracts/README.md.
+[etherscan]
+base = { key = "${ETHERSCAN_API_KEY}", chain = 8453, url = "https://api.etherscan.io/v2/api" }
+base_sepolia = { key = "${ETHERSCAN_API_KEY}", chain = 84532, url = "https://api.etherscan.io/v2/api" }
+chiliz = { key = "${CHILIZ_VERIFIER_API_KEY}", url = "https://api.routescan.io/v2/network/mainnet/evm/88888/etherscan" }
+spicy = { key = "${CHILIZ_VERIFIER_API_KEY}", url = "https://api.routescan.io/v2/network/testnet/evm/88882/etherscan" }
