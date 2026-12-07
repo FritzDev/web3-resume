@@ -1,11 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import { useLocale } from "next-intl";
 import { type CSSProperties, useState } from "react";
 import { ClaimCard, type ClaimCardCopy, useClaimCardCopy } from "@/components/claim-card";
 import { useWallet } from "@/components/wallet-provider";
 import type { ResumeContent } from "@/content/schema";
-import type { PovChain } from "@/lib/chains";
+import { formatChainNames, type PovChain } from "@/lib/chains";
 
 /** Every visible string outside the claim card, already translated. */
 export type ProofOfVisitCopy = {
@@ -22,6 +23,7 @@ export type ProofOfVisitCopy = {
 };
 
 type ProofOfVisitSectionProps = ProofOfVisitCopy & {
+  /** The kit's facts; `{chains}` in a label is filled with the offered chain names. */
   facts: ResumeContent["proofOfVisitFacts"];
   chains: readonly [PovChain, ...PovChain[]];
   defaultChainId: number;
@@ -47,9 +49,13 @@ export function ProofOfVisitSection({
   defaultChainId,
 }: ProofOfVisitSectionProps) {
   const [selectedChainId, setSelectedChainId] = useState(defaultChainId);
+  const locale = useLocale();
   const { open, reason } = useWallet();
   const copy: ClaimCardCopy = useClaimCardCopy(chains, selectedChainId);
   const commandStyle = { "--n": command.length } as CSSProperties;
+  // The kit has no chain names: its fact carries `{chains}`, filled here from the
+  // same list the card offers, so the copy can never name a chain we do not mint on.
+  const chainNames = formatChainNames(chains, locale);
 
   return (
     <section id="proof-of-visit" className="sec" aria-labelledby="h-pov">
@@ -79,7 +85,7 @@ export function ProofOfVisitSection({
             <ul className="pov-facts">
               {facts.map((fact) => (
                 <li key={fact.a}>
-                  <b>{fact.a}</b>
+                  <b>{fact.a.replaceAll("{chains}", chainNames)}</b>
                   {fact.b}
                 </li>
               ))}

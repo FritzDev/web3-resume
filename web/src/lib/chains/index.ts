@@ -95,3 +95,13 @@ export function otherChainOf(
 ): PovChain | undefined {
   return chains.find((chain) => chain.id !== selectedId);
 }
+
+/**
+ * Join the offered chain names as the locale lists alternatives ("A", "A or B",
+ * "A, B or C"), so no component hard-codes a separator or an "or".
+ */
+export function formatChainNames(chains: readonly PovChain[], locale: string): string {
+  return new Intl.ListFormat(locale, { style: "long", type: "disjunction" }).format(
+    chains.map((chain) => chain.name),
+  );
+}

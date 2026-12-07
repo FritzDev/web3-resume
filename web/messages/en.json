@@ -1,5 +1,5 @@
 {
-  "_note": "Copy extracted from the prototype. Chain-specific strings in proofOfVisit were rendered with chain = Base; swap the chain name in code. Values marked sample are placeholders.",
+  "_note": "Copy extracted from the prototype. Chain-specific strings in proofOfVisit and proofOfVisitFacts were rendered with chain = Base; the site swaps them from its chain configuration ({chains} is the configured chain list). Values marked sample are placeholders.",
   "ui": {
     "navLabel": "Sections",
     "langLabel": "Language",
@@ -287,7 +287,7 @@
       "b": "One per wallet on each chain."
     },
     {
-      "a": "Chiliz Chain or Base",
+      "a": "{chains}",
       "b": "You choose where it’s minted."
     }
   ],

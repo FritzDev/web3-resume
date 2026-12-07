@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
 import { connectWalletPlaceholder } from "@/components/connect-button";
-import { otherChainOf, type PovChain } from "@/lib/chains";
+import { formatChainNames, otherChainOf, type PovChain } from "@/lib/chains";
 
 /** Every state the claim card can show (SPEC §4). */
 export type ClaimCardState =
@@ -406,10 +406,7 @@ export function useClaimCardCopy(
   const locale = useLocale();
   const selected = chains.find((chain) => chain.id === selectedChainId) ?? chains[0];
   const other = otherChainOf(chains, selected.id);
-  const chainList = new Intl.ListFormat(locale, {
-    style: "long",
-    type: "disjunction",
-  }).format(chains.map((chain) => chain.name));
+  const chainList = formatChainNames(chains, locale);
 
   return {
     title: t("title"),

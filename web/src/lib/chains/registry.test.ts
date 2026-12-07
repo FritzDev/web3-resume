@@ -167,6 +167,20 @@ describe("loadServerPovChains", () => {
     expect(() => load([84532])).toThrow(ChainRegistryError);
   });
 
+  it("offers exactly the configured chains, in their configured order", () => {
+    deployment(88882, { address: ADDRESS });
+    deployment(84532, { address: ADDRESS });
+
+    const setup = buildPovChainSetup(load([84532, 88882]));
+
+    expect(setup.configured).toBe(true);
+    expect(setup.chains.map((chain) => chain.id)).toEqual([84532, 88882]);
+    for (const chain of setup.chains) {
+      expect(chain.contractAddress).toBe(ADDRESS);
+      expect(chain.explorerUrl).toMatch(/^https?:\/\/[^/]+/);
+    }
+  });
+
   it("keeps the design badge for a known testnet and falls back to the accent", () => {
     deployment(84532, { address: ADDRESS });
     deployment(777_777, {
