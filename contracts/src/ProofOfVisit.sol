@@ -13,8 +13,8 @@ import {IERC5192} from "./IERC5192.sol";
 /// image and metadata for everyone, minted only by the site's relayer. The
 /// contract holds no chain-specific logic, so one build runs on every EVM
 /// chain the site lists.
-/// @dev Implements ERC-721, ERC-5192 (soulbound) and ERC-4906 (metadata
-/// refresh) on OpenZeppelin's contracts.
+/// @dev Implements ERC-721, ERC-5192 (soulbound), ERC-4906 (metadata
+/// refresh) and ERC-7572 (contract-level URI) on OpenZeppelin's contracts.
 contract ProofOfVisit is IERC5192, IERC4906, ERC721, AccessControl {
     /// @notice The role that mints tokens, held by the site's relayer wallet.
     bytes32 public constant MINTER_ROLE = keccak256("MINTER_ROLE");
@@ -40,8 +40,10 @@ contract ProofOfVisit is IERC5192, IERC4906, ERC721, AccessControl {
     event TokenURIUpdated(string uri);
 
     /// @notice Emitted when the admin sets the collection-level URI.
-    /// @param uri The new collection URI.
-    event ContractURIUpdated(string uri);
+    /// @dev Argument-less, the signature ERC-7572 standardizes, so
+    /// marketplaces and indexers watching for that event refresh the
+    /// collection page on it.
+    event ContractURIUpdated();
 
     /// @notice The constructor's admin is the zero address.
     error ZeroAdmin();
@@ -131,17 +133,18 @@ contract ProofOfVisit is IERC5192, IERC4906, ERC721, AccessControl {
         emit BatchMetadataUpdate(0, type(uint256).max);
     }
 
-    /// @notice The collection-level URI marketplaces ask for.
+    /// @notice The collection-level URI marketplaces ask for (ERC-7572).
     /// @return The collection URI, "" until the admin sets one.
     function contractURI() external view returns (string memory) {
         return _contractURI;
     }
 
     /// @notice Sets the collection-level URI marketplaces ask for.
+    /// @dev Emits the argument-less ERC-7572 `ContractURIUpdated` event.
     /// @param uri The new collection URI.
     function setContractURI(string calldata uri) external onlyRole(DEFAULT_ADMIN_ROLE) {
         _contractURI = uri;
-        emit ContractURIUpdated(uri);
+        emit ContractURIUpdated();
     }
 
     /// @notice Reports every interface the contract implements: ERC-721,
@@ -169,10 +172,12 @@ contract ProofOfVisit is IERC5192, IERC4906, ERC721, AccessControl {
     /// that already exists can never move, in either direction (transfer or
     /// burn). The zero address never reaches `_update` either, because
     /// `_mint` and every external ERC-721 entry reject it first.
-    /// @param to The recipient: zero only for a burn.
+    /// @param to The mint's recipient; never the zero address, which
+    /// `_mint` rejects before `_update` runs.
     /// @param tokenId The token being updated.
     /// @param auth The caller to authorize, zero while minting.
-    /// @return The token's previous owner, always zero here.
+    /// @return The token's previous owner: always zero, because any update
+    /// of an existing token reverts.
     function _update(address to, uint256 tokenId, address auth) internal virtual override returns (address) {
         address from = _ownerOf(tokenId);
         if (from != address(0)) revert TransferForbidden(from, to, tokenId);

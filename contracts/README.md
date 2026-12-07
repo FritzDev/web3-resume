@@ -128,7 +128,7 @@ the fields are:
 | `evmVersion` | Must equal `evm_version` in `foundry.toml` |
 | `admin` | Address that manages roles |
 | `minter` | Address allowed to mint (the relayer) |
-| `tokenUri` | Immutable metadata URI (`ipfs://`, `https://` or `ar://`) |
+| `tokenUri` | The metadata URI (`ipfs://`, `https://` or `ar://`) the deploy script sets with `setTokenURI` right after deployment, before any mint. The admin can change it later with `setTokenURI`; the file records the URI set at deployment |
 
 The site also reads the optional `nativeCurrency`, `explorer`, `rpcUrl` and
 `badge` fields for a chain its chain library does not know; add them only then.
@@ -173,8 +173,9 @@ Configuration only; no contract code changes.
 3. Run the EVM re-check above. If the chain cannot run Prague, nothing ships
    until every chain moves to the lower version and all are redeployed.
 4. Deploy with the #20 script: `--rpc-url <alias> --account <keystore>
-   --verify`. Record the address, block, transaction, commit, compiler and EVM
-   versions, admin, minter and token URI.
+   --verify`. The script sets the token URI with `setTokenURI` right after
+   deployment, before any mint. Record the address, block, transaction,
+   commit, compiler and EVM versions, admin, minter and the token URI set.
 5. Write `deployments/<chainId>.json`, run the deployment check, and commit it
    with the deployment notes.
 6. Add the chain id to `NEXT_PUBLIC_POV_CHAIN_IDS` (comma-separated, order is

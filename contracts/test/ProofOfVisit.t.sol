@@ -399,7 +399,9 @@ contract ProofOfVisitTest is Test {
         string memory uri = "https://resume.example/contract.json";
 
         vm.expectEmit(true, true, true, true, address(pov));
-        emit ProofOfVisit.ContractURIUpdated(uri);
+        // ERC-7572's event carries no arguments; marketplaces re-read
+        // `contractURI()` when they see it.
+        emit ProofOfVisit.ContractURIUpdated();
         vm.prank(admin);
         pov.setContractURI(uri);
 
