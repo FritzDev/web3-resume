@@ -68,3 +68,5 @@ Mistakes worth not repeating, added by the agents (and reviewed in their PRs). O
 
 **L35 — `getByRole` matches names by substring, so "Menu" also finds the account chip.** A phone-sheet test in the connected state asked for the `Menu` button and hit a strict-mode violation: the chip's accessible name ends in "Account menu" (its sr-only span). Pass `{ exact: true }` or scope to `.menu-btn` whenever the account chip can be on screen.
 
+**L36 — A privacy note is a claim about the code, down to individual cookie keys.** The corrected note said disconnecting deletes the connection cookie, while `connectionCookieStorage` drops only `wagmi.store` and leaves `recentConnectorId` and the connector's `disconnected` marker, and it hid that the cookie holds the address and is read by the server. Read every storage write and what the server does with the value before writing what a visitor is told, and change the note in the same commit as the behaviour.
+

@@ -11,13 +11,13 @@ const COPY = {
     role: "Backend & Blockchain Engineer",
     privacyHeading: "Privacy",
     privacy:
-      "No analytics or tracking cookies. Connecting a wallet reads its public address and stores the connection in a functional cookie so a reload restores this view; disconnecting deletes it. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you.",
+      "No analytics or tracking cookies. Connecting a wallet reads its public address and chain and keeps that connection in a functional cookie, which the server reads on every request so a reload restores this view; disconnecting removes the connection and leaves only the name of the wallet you used. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you.",
   },
   fr: {
     role: "Ingénieur Backend & Blockchain",
     privacyHeading: "Confidentialité",
     privacy:
-      "Aucun cookie d’analyse ou de suivi. Connecter un wallet lit son adresse publique et conserve la connexion dans un cookie fonctionnel afin qu’un rechargement restaure cette vue ; la déconnexion le supprime. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire servent uniquement à vous répondre.",
+      "Aucun cookie d’analyse ou de suivi. Connecter un wallet lit son adresse publique et sa chaîne et conserve cette connexion dans un cookie fonctionnel, que le serveur lit à chaque requête afin qu’un rechargement restaure cette vue ; la déconnexion efface la connexion et ne garde que le nom du wallet utilisé. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire servent uniquement à vous répondre.",
   },
 } as const;
 
