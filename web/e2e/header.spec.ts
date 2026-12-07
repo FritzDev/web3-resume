@@ -193,6 +193,16 @@ test("a short last section keeps the link the visitor followed", async ({ page }
       last.style.height = "18vh";
       last.style.overflow = "hidden";
     }
+
+    // The footer is one column on a phone and its copy can fill the whole
+    // viewport. Left at full height it pushes the followed section above the
+    // screen at the page bottom, where the scrollspy then (rightly) shows the
+    // last section. Keep the footer short so the geometry under test holds.
+    const footer = document.querySelector("footer");
+    if (footer instanceof HTMLElement) {
+      footer.style.height = "12vh";
+      footer.style.overflow = "hidden";
+    }
   });
 
   const nav = await sectionNavigation(page);
