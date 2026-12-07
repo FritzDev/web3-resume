@@ -197,7 +197,10 @@ What the script enforces before anything is broadcast:
   and run `git status --porcelain` over the source the compiler reads
   (`src/`, `lib/`, `foundry.toml`, `remappings.txt`). A dirty tree is refused
   with `DirtyWorkingTree` naming the files: the record claims the bytecode was
-  built from `gitCommit`, so commit or stash first.
+  built from `gitCommit`, so commit or stash first — and that commit must
+  already be on `main`. PRs here are squash-merged and branches are deleted,
+  so a commit that only ever lived on a feature branch becomes unreachable,
+  and the record would name provenance nobody can check out.
 - `--verify` verifies the source through the chain's `[etherscan]` entry
   once the transactions are mined.
 
@@ -212,7 +215,10 @@ are not confirmed yet. A broadcast that is not provably newer than the
 record — an older leftover from another checkout, or a record that cannot
 be read — is refused with `StaleBroadcast` naming both transactions; the
 block numbers decide, and `POV_FORCE_REDEPLOY=true` is the way past one.
-Commit the file with the deployment notes.
+Deploy from an up-to-date `main` checkout — merge the chain configuration
+first (see [Add a chain](#add-a-chain)), since the record's `gitCommit` must
+stay reachable — then commit the file with the deployment notes in a
+follow-up PR.
 
 ### An interrupted broadcast
 
@@ -299,10 +305,12 @@ Configuration only; no contract code changes.
 3. Run the EVM re-check above. If the chain cannot run Prague, nothing ships
    until every chain moves to the lower version and all are redeployed.
 4. Commit the configuration — the `.env.example` names, the `foundry.toml`
-   alias and `[etherscan]` entry — before deploying: the deploy command
-   refuses an uncommitted `foundry.toml` with `DirtyWorkingTree`, because
-   the record's `gitCommit` must name the exact source of the deployed
-   bytecode.
+   alias and `[etherscan]` entry — and merge it to `main` before deploying:
+   the deploy command refuses an uncommitted `foundry.toml` with
+   `DirtyWorkingTree`, and the record's `gitCommit` must name a commit that
+   stays reachable — PRs here are squash-merged, so a commit that only ever
+   lived on a feature branch is deleted with it. Deploy from an up-to-date
+   `main` checkout; the record is committed afterwards, in a follow-up.
 5. Deploy as described under [Deploying](#deploying): the script validates
    its inputs, broadcasts the deployment and the `setTokenURI` call, and the
    rerun writes the record. No address, block or transaction is copied by
