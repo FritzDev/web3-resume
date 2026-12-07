@@ -7,7 +7,10 @@ import {Deployments} from "../script/Deployments.sol";
 /// @notice The deployment check must accept the committed files and reject a
 /// malformed one, so a bad `deployments/<chainId>.json` cannot reach the site.
 /// Each test gets its own directory because Forge runs test functions in
-/// parallel and `checkAll` reads every file in a directory.
+/// parallel and `checkAll` reads every file in a directory. The fixtures live
+/// under `test/.tmp/`, never in `deployments/` itself: `checkAll` reads that
+/// whole directory, so a fixture being created or removed there races the
+/// committed-files test and makes it fail with an IO error.
 contract DeploymentsTest is Test {
     function test_committedDeploymentsMatchTheSchema() public view {
         Deployments.checkAll(vm);
@@ -107,7 +110,7 @@ contract DeploymentsTest is Test {
     }
 
     function _freshDir(string memory name) internal returns (string memory dir) {
-        dir = string.concat("deployments/.test-", name);
+        dir = string.concat("test/.tmp/", name);
         if (vm.exists(dir)) vm.removeDir(dir, true);
         vm.createDir(dir, true);
     }

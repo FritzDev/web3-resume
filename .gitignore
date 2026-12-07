@@ -14,8 +14,8 @@ test-results/
 contracts/out/
 contracts/cache/
 contracts/broadcast/
-# A failed deployment-check test leaves its temporary directory behind.
-contracts/deployments/.test-*/
+# A failed deployment-check test leaves its scratch directory behind.
+contracts/test/.tmp/
 
 # Environment: only .env.example is committed
 .env
