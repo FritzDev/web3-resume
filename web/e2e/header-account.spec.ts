@@ -7,9 +7,29 @@ const ADDRESS = "0x7a3F0000000000000000000000000000000091cB";
 const SHORT_ADDRESS = "0x7a3F…91cB";
 const STORY = "/en/dev/header-states";
 
+/** The Playwright server's mock connector account; see `lib/wallet/testing.ts`. */
+const MOCK_ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+const MOCK_SHORT_ADDRESS = "0xf39F…2266";
+
 async function openStory(page: Page) {
   await page.goto(STORY);
   await waitForHydration(page);
+}
+
+/**
+ * Connects the mocked wagmi connector the Playwright server installs, through
+ * the real wallet provider rather than the development story's fake context.
+ * Wait for the lazy wallet chunk, as the runtime replaces anything written
+ * before it mounts.
+ */
+async function connectMockWallet(page: Page) {
+  await page.goto("/en");
+  await waitForHydration(page);
+  await page.waitForFunction(() => window.__povE2E !== undefined, null, { timeout: 15_000 });
+  await page.evaluate(async () => {
+    await window.__povE2E?.connect();
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "terminal");
 }
 
 function chip(page: Page) {
@@ -223,5 +243,80 @@ test.describe("reduced motion", () => {
     expect(animation.name).toBe("none");
     expect(animation.duration).toBe("0s");
     await expect(accountMenu(page)).toBeVisible();
+  });
+});
+
+/**
+ * The development story above proves the components; this block drives the real
+ * wagmi connection so the header receives the account through the provider and
+ * a disconnect goes back through `WalletModeSync`.
+ */
+test.describe("a connected wallet through the real provider", () => {
+  // The boot sequence and the panel animation are covered elsewhere; this is
+  // about the account state, so skip both and assert the final state.
+  test.use({ reducedMotion: "reduce" });
+
+  test("the header shows the network, short address and an account menu", async ({ page }) => {
+    await connectMockWallet(page);
+
+    const trigger = chip(page);
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(trigger).toContainText(MOCK_SHORT_ADDRESS);
+    await expect(page.locator(".hdr .connect .btn")).toHaveCount(0);
+
+    await trigger.click();
+    const menu = accountMenu(page);
+    await expect(menu).toBeVisible();
+    await expect(menu.getByText("network", { exact: true })).toBeVisible();
+    // The chip drops the network name at the narrowest widths; the menu always
+    // names the configured chain.
+    await expect(menu.getByText("Chiliz Chain")).toBeVisible();
+    await expect(menu.getByText(MOCK_SHORT_ADDRESS)).toBeVisible();
+    await expect(menu.getByText("read-only", { exact: true })).toBeVisible();
+  });
+
+  test("the phone sheet shows the account and a disconnect restores the default page", async ({
+    page,
+  }) => {
+    await connectMockWallet(page);
+    const width = page.viewportSize()?.width ?? 1280;
+
+    if (width <= 760) {
+      // The phone sheet carries the same details as the desktop popover.
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      const sheet = page.getByRole("dialog", { name: "Menu" });
+      await expect(sheet.getByText(MOCK_SHORT_ADDRESS)).toBeVisible();
+      await expect(sheet.getByText("Chiliz Chain")).toBeVisible();
+      await expect(sheet.getByText("read-only", { exact: true })).toBeVisible();
+
+      await sheet.getByRole("button", { name: "Disconnect" }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-mode", "default");
+      await expect(page.locator(".hdr .chip")).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Connect wallet" }),
+      ).toBeVisible();
+      return;
+    }
+
+    await chip(page).click();
+    await accountMenu(page).getByRole("button", { name: "Disconnect" }).click();
+
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "default");
+    await expect(page.locator(".hdr .chip")).toHaveCount(0);
+    await expect(page.locator(".hdr .connect .btn").filter({ visible: true })).toBeVisible();
+  });
+
+  test("Copy address copies the connected wallet's full address", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await connectMockWallet(page);
+    await chip(page).click();
+
+    await accountMenu(page).getByRole("button", { name: "Copy address" }).click();
+
+    await expect(accountMenu(page).getByRole("button", { name: "Address copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(MOCK_ADDRESS);
   });
 });
