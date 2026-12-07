@@ -8,8 +8,8 @@
 #   Typecheck          pnpm typecheck
 #   Unit tests         pnpm test
 #   Build              pnpm build, then uploads web/.next for the e2e shards
-#   E2E                `playwright test --shard=i/3`, the `pnpm test:e2e` suite
-#                      (desktop, tablet and phone projects) on 3 runners
+#   E2E                `playwright test --shard=i/N`, one runner per shard of
+#                      the `pnpm test:e2e` suite (desktop, tablet, phone)
 #   Merge E2E reports  `playwright merge-reports`, only after a failed e2e run
 #   Secret scan        gitleaks over the full history
 #   CI gate            the only required check
@@ -162,13 +162,17 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: next-build
-          path: web/.next
+          # The build cache is only read by `next build`; `next start` ignores
+          # it, so it stays out of the artifact the e2e shards download.
+          path: |
+            web/.next
+            !web/.next/cache/**
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
 
   e2e:
-    name: E2E (${{ matrix.shard }}/3)
+    name: E2E (${{ matrix.shard }}/${{ strategy.job-total }})
     needs:
       - changes
       - build
@@ -181,7 +185,8 @@ jobs:
       matrix:
         # Measured with 417 tests: 3 shards take about as long as 4 at the
         # slowest shard (25s locally) while running fewer minutes, so 3 it is.
-        # Keep this list and the "/3" in the run step in step.
+        # This list is the only place the shard count is written: the job name
+        # and the command take the total from `strategy.job-total`.
         shard: [1, 2, 3]
     steps:
       - name: Check out
@@ -222,7 +227,7 @@ jobs:
           path: web/.next
 
       - name: End-to-end tests
-        run: pnpm -C web exec playwright test --shard=${{ matrix.shard }}/3 --reporter=blob,github
+        run: pnpm -C web exec playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob,github
 
       # Nothing from a green run is kept: only the build artifact is uploaded.
       - name: Upload the blob report

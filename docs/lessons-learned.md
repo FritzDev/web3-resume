@@ -64,3 +64,5 @@ Mistakes worth not repeating, added by the agents (and reviewed in their PRs). O
 
 **L33 — An artifact of one directory holds its contents, not the directory.** Downloading the `web/.next` build artifact to `web` restores `BUILD_ID`, `server/` and `static/` beside the workspace instead of inside `web/.next`, because `upload-artifact` makes the uploaded directory itself the artifact root; nothing local notices, only the job that starts from the artifact. Download a single-directory artifact back into that same directory (`path: web/.next`) and check the restored tree.
 
+**L34 — A matrix count written twice is a suite that silently runs in part.** The e2e shard total lived in the `shard:` list, the job name and `--shard=i/3`; dropping one shard from the list would have skipped a third of the tests and stayed green. Write the total once and derive it (`${{ strategy.job-total }}` for a single-axis matrix), and keep what `next start` never reads, such as `web/.next/cache`, out of the artifact with a `!` pattern.
+
