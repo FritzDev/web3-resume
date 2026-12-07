@@ -52,7 +52,7 @@ library Deployments {
 
     /// @notice Read and validate one deployment file.
     function parseFile(Vm vm, string memory path) internal view returns (Deployment memory deployment) {
-        (string memory expectedCompiler, string memory expectedEvm) = _versions(vm);
+        (string memory expectedCompiler, string memory expectedEvm) = versions(vm);
         uint256 fileChainId = _chainIdFromPath(vm, path);
         string memory json = vm.readFile(path);
         _rejectDuplicateKeys(path, json);
@@ -107,12 +107,18 @@ library Deployments {
         deployment.minter = _readAddress(vm, path, json, "minter");
 
         deployment.tokenUri = vm.parseJsonString(json, ".tokenUri");
-        if (!_isTokenUri(deployment.tokenUri)) {
+        if (!isTokenUri(deployment.tokenUri)) {
             revert InvalidDeployment(path, "tokenUri must start with ipfs://, https:// or ar://");
         }
     }
 
-    function _versions(Vm vm) private view returns (string memory compiler, string memory evm) {
+    /// @notice The pinned compiler and EVM versions from `foundry.toml`,
+    /// written into every deployment file.
+    /// @dev Also used by the deploy script, so the versions live in one
+    /// place. Internal, like every function here: a public library function
+    /// would be auto-deployed and linked into the deploy script, adding a
+    /// contract and a transaction to every deployment.
+    function versions(Vm vm) internal view returns (string memory compiler, string memory evm) {
         string memory toml = vm.readFile(CONFIG);
         compiler = vm.parseTomlString(toml, ".profile.default.solc");
         evm = vm.parseTomlString(toml, ".profile.default.evm_version");
@@ -568,7 +574,12 @@ library Deployments {
         return chainId;
     }
 
-    function _isTokenUri(string memory value) private pure returns (bool) {
+    /// @notice Whether a metadata URI has the shape the schema accepts:
+    /// `ipfs://`, `https://` or `ar://` with something after it, and no
+    /// whitespace. The scripts use it to validate `POV_TOKEN_URI` before
+    /// broadcasting. Internal on purpose: a public library function would be
+    /// auto-deployed and linked into the deploy script.
+    function isTokenUri(string memory value) internal pure returns (bool) {
         bool prefixed = _hasNonEmptyRest(value, "ipfs://") || _hasNonEmptyRest(value, "https://")
             || _hasNonEmptyRest(value, "ar://");
         if (!prefixed) return false;
