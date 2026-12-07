@@ -169,6 +169,117 @@ contract DeployScriptTest is Test {
         _cleanup(dir);
     }
 
+    function test_anOlderBroadcastNeverOverwritesTheRecord() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("older-broadcast");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        // An older deployment is broadcast (block 1) and recorded.
+        ProofOfVisit older = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        string memory olderJson = _broadcastJson(older, c, _REDEPLOY_TX, "0x1", _URI_TX);
+        vm.writeFile(broadcastFile, olderJson);
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // A newer deployment takes its place in the record (block 2).
+        c.force = true;
+        ProofOfVisit newer = _script._run(c, deploymentFile, broadcastFile);
+        vm.writeFile(broadcastFile, _broadcastJson(newer, c, _DEPLOY_TX, "0x2", _URI_TX));
+        c.force = false;
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // The older broadcast returns (a leftover from another checkout):
+        // without force it is refused, never recorded over the record.
+        vm.writeFile(broadcastFile, olderJson);
+        vm.expectRevert(
+            abi.encodeWithSelector(Deploy.StaleBroadcast.selector, deploymentFile, _DEPLOY_TX, _REDEPLOY_TX)
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+        assertEq(
+            Deployments.parseFile(vm, deploymentFile).transactionHash,
+            _DEPLOY_TX,
+            "the record still names the newer deployment"
+        );
+
+        // Force is the way past it: a fresh deployment is broadcast.
+        c.force = true;
+        ProofOfVisit fresh = _script._run(c, deploymentFile, broadcastFile);
+        assertTrue(address(fresh) != address(newer), "force deploys past the older broadcast");
+
+        _cleanup(dir);
+    }
+
+    function test_aRecordThatCannotBeReadIsOnlyForcedPast() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("unreadable-record");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // The record is corrupted: even the broadcast that was recorded can
+        // no longer be proven against it, so nothing is recorded again.
+        vm.writeFile(deploymentFile, "{\n");
+        vm.expectRevert(abi.encodeWithSelector(Deploy.StaleBroadcast.selector, deploymentFile, "", _DEPLOY_TX));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // Force deploys without reading the file.
+        c.force = true;
+        ProofOfVisit fresh = _script._run(c, deploymentFile, broadcastFile);
+        assertTrue(address(fresh) != address(pov), "force deploys past the unreadable record");
+
+        _cleanup(dir);
+    }
+
+    function test_forceDeploysDespiteARecordThatNoLongerValidates() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("stale-record");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit first = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(first, c, _DEPLOY_TX, "0x2", _URI_TX));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // The pinned compiler moves: the committed record no longer
+        // validates, and the redeploy it calls for must not depend on it.
+        vm.writeFile(
+            deploymentFile,
+            _mutate(
+                vm.readFile(deploymentFile),
+                string.concat('"compilerVersion": "', _solc(), '"'),
+                '"compilerVersion": "0.8.29"'
+            )
+        );
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                Deployments.InvalidDeployment.selector,
+                deploymentFile,
+                string.concat("compilerVersion must be ", _solc())
+            )
+        );
+        this.parseDeploymentFile(deploymentFile);
+
+        c.force = true;
+        ProofOfVisit second = _script._run(c, deploymentFile, broadcastFile);
+        assertTrue(address(second) != address(first), "force deploys past the stale record");
+
+        // Once the fresh broadcast is mined, the plain rerun records over
+        // the file the full check refuses.
+        vm.writeFile(broadcastFile, _broadcastJson(second, c, _REDEPLOY_TX, "0x9", _URI_TX));
+        c.force = false;
+        _script._run(c, deploymentFile, broadcastFile);
+        assertEq(
+            Deployments.parseFile(vm, deploymentFile).transactionHash,
+            _REDEPLOY_TX,
+            "the rerun replaces the stale record"
+        );
+
+        _cleanup(dir);
+    }
+
     // ------------------------------------------------------------------
     // Step 2 refusals: broadcasts that cannot be recorded
     // ------------------------------------------------------------------
@@ -193,7 +304,7 @@ contract DeployScriptTest is Test {
         // target text is unique.
         _expectBroadcastProblem(
             _mutate(json, '{"status":"0x1","blockNumber"', '{"pendingStatus":"0x1","blockNumber"'),
-            "the deployment transaction has no receipt yet"
+            "the deployment transaction has no receipt yet; rerun the command with --resume"
         );
     }
 
@@ -219,7 +330,40 @@ contract DeployScriptTest is Test {
         string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
         _expectBroadcastProblem(
             _mutate(json, string.concat(',{"status":"0x1","transactionHash":"', _URI_TX, '"}]}'), "]}"),
-            "the setTokenURI transaction has no receipt yet"
+            "the setTokenURI transaction has no receipt yet; rerun the command with --resume"
+        );
+    }
+
+    function test_finalizeRefusesASetTokenUriCallToAnotherContract() public {
+        _group = "wrong-uri-target";
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("deployed-wrong-uri-target");
+        ProofOfVisit pov = _script._run(c, _deploymentFile(dir), _missingBroadcastFile(dir));
+        string memory json = _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX);
+        _cleanup(dir);
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat('"function":"setTokenURI(string)","contractAddress":"', vm.toString(address(pov))),
+                '"function":"setTokenURI(string)","contractAddress":"0x0000000000000000000000000000000000000009'
+            ),
+            "transactions[1] did not call the deployed contract"
+        );
+    }
+
+    function test_finalizeRefusesASetTokenUriReceiptFromAnotherTransaction() public {
+        _group = "uri-receipt-mismatch";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat('{"status":"0x1","transactionHash":"', _URI_TX),
+                string.concat(
+                    '{"status":"0x1","transactionHash":"0x0000000000000000000000000000000000000000000000000000000000000009'
+                )
+            ),
+            "receipts[1] does not match transactions[1]"
         );
     }
 
@@ -377,7 +521,9 @@ contract DeployScriptTest is Test {
             vm.toString(c.minter),
             '"]},{"hash":"',
             uriTx,
-            '","transactionType":"CALL","contractName":"ProofOfVisit","function":"setTokenURI(string)","arguments":["',
+            '","transactionType":"CALL","contractName":"ProofOfVisit","function":"setTokenURI(string)","contractAddress":"',
+            vm.toString(address(pov)),
+            '","arguments":["',
             c.tokenUri,
             '"]}],',
             '"receipts":[',
@@ -459,6 +605,11 @@ contract DeployScriptTest is Test {
 
     function _solc() internal view returns (string memory) {
         return vm.parseTomlString(vm.readFile("foundry.toml"), ".profile.default.solc");
+    }
+
+    /// @dev External so `vm.expectRevert` sees the revert in a nested call.
+    function parseDeploymentFile(string memory file) external view {
+        Deployments.parseFile(vm, file);
     }
 
     function _evmVersion() internal view returns (string memory) {

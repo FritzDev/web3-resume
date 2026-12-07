@@ -31,8 +31,9 @@ import {ProofOfVisit} from "../src/ProofOfVisit.sol";
 ///
 /// The second step broadcasts nothing: the signing account is only needed for
 /// step 1, and the rerun is a dry run. The script refuses to record a
-/// broadcast whose transactions failed, and refuses to deploy again over a
-/// recorded deployment unless `POV_FORCE_REDEPLOY=true` (documented in
+/// broadcast whose transactions failed or that is not provably newer than
+/// the recorded deployment, and refuses to deploy again over a recorded
+/// deployment unless `POV_FORCE_REDEPLOY=true` (documented in
 /// `contracts/README.md`).
 /// @dev The signing account must be the admin: it deploys the contract, and
 /// `setTokenURI` is restricted to `DEFAULT_ADMIN_ROLE`. The chain comes from
@@ -67,11 +68,23 @@ contract Deploy is Script {
 
     /// @notice The broadcast of a previous run exists but cannot be recorded:
     /// its transactions failed, are still unconfirmed, or the file is
-    /// malformed. Wait, rerun, or set `POV_FORCE_REDEPLOY=true` to deploy
-    /// again.
+    /// malformed. Unconfirmed receipts are fetched by rerunning the command
+    /// with `--resume`; a failed or malformed broadcast is left behind only
+    /// by `POV_FORCE_REDEPLOY=true`, which deploys a fresh contract.
     /// @param file The broadcast receipts file.
     /// @param reason Why it cannot be recorded.
     error InvalidBroadcast(string file, string reason);
+
+    /// @notice A usable broadcast is not the recorded deployment, and it is
+    /// not provably newer either: its deploy block is at or below the
+    /// record's, or the record could not be read to tell. A record is never
+    /// overwritten without that proof; `POV_FORCE_REDEPLOY=true` deploys
+    /// past the broadcast.
+    /// @param deploymentFile The recorded deployment file.
+    /// @param recorded The record's deployment transaction, empty when the
+    /// record could not be read.
+    /// @param broadcast The broadcast's deployment transaction.
+    error StaleBroadcast(string deploymentFile, string recorded, string broadcast);
 
     /// @notice An input changed between the deployment and the run that would
     /// record it; the record must describe the contract as deployed.
@@ -119,15 +132,27 @@ contract Deploy is Script {
         bool usable = broadcastExists && bytes(problem).length == 0;
 
         if (vm.exists(deploymentFile)) {
+            // Force is the explicit way past any recorded state, so it never
+            // reads the record: a stale file that no longer validates (a
+            // pinned version bump) cannot block the redeploy it calls for.
+            if (c.force) return _deployPhase(c);
             if (usable) {
-                Deployments.Deployment memory recorded = Deployments.parseFile(vm, deploymentFile);
-                // A broadcast that is not the recorded one is a newer
-                // deployment: record it over the stale file.
-                if (!ScriptInputs.equal(recorded.transactionHash, b.transactionHash)) {
+                (string memory recordedHash, uint256 recordedBlock, bool readable) = _recordHead(deploymentFile);
+                // The broadcast already recorded: a rerun has nothing to do.
+                if (readable && ScriptInputs.equal(recordedHash, b.transactionHash)) {
+                    revert DeploymentAlreadyRecorded(deploymentFile);
+                }
+                // Block numbers only grow, so a broadcast mined above the
+                // record's block is provably the newer deployment: record it
+                // (this is the rerun after a forced redeploy).
+                if (readable && b.deployBlock > recordedBlock) {
                     return _finalize(c, b, deploymentFile);
                 }
+                // Anything else — an older broadcast, a same-block ambiguity
+                // or a record that cannot be read — never overwrites the
+                // file. Force deploys past it.
+                revert StaleBroadcast(deploymentFile, recordedHash, b.transactionHash);
             }
-            if (c.force) return _deployPhase(c);
             revert DeploymentAlreadyRecorded(deploymentFile);
         }
         if (usable) {
@@ -215,6 +240,9 @@ contract Deploy is Script {
         c.chainName = ScriptInputs.chainName(vm, c.chainId);
         c.force = ScriptInputs.force(vm);
         c.gitCommit = ScriptInputs.gitCommit(vm);
+        // The record claims the bytecode was built from `gitCommit`, so the
+        // source the compiler reads must have no uncommitted changes.
+        ScriptInputs.requireCleanTree(vm);
     }
 
     /// @notice Reads the deployment to record from the broadcast receipts.
@@ -279,7 +307,9 @@ contract Deploy is Script {
         returns (Broadcast memory, string memory problem)
     {
         (string memory status, bool statusOk) = _readString(json, ".receipts[0].status");
-        if (!statusOk) return (b, "the deployment transaction has no receipt yet");
+        if (!statusOk) {
+            return (b, "the deployment transaction has no receipt yet; rerun the command with --resume");
+        }
         if (!ScriptInputs.equal(status, "0x1")) return (b, "the deployment transaction failed on-chain");
         (string memory receiptHash, bool hashOk) = _readString(json, ".receipts[0].transactionHash");
         if (!hashOk || !ScriptInputs.equal(receiptHash, b.transactionHash)) {
@@ -298,29 +328,54 @@ contract Deploy is Script {
         return (b, "");
     }
 
-    /// @dev `transactions[1]` must be the successful `setTokenURI` call that
-    /// sets the URI the environment still names.
+    /// @dev `transactions[1]` must be the `setTokenURI` call to the deployed
+    /// contract: its shape, its target and its hash.
+    function _readUriCall(string memory json, Broadcast memory b)
+        private
+        pure
+        returns (string memory uriTxHash, string memory problem)
+    {
+        (string memory kind, bool kindOk) = _readString(json, ".transactions[1].transactionType");
+        if (!kindOk || !ScriptInputs.equal(kind, "CALL")) return ("", "transactions[1] is not a call");
+        (string memory name, bool nameOk) = _readString(json, ".transactions[1].contractName");
+        if (!nameOk || !ScriptInputs.equal(name, "ProofOfVisit")) {
+            return ("", "transactions[1] did not call ProofOfVisit");
+        }
+        (string memory func, bool funcOk) = _readString(json, ".transactions[1].function");
+        if (!funcOk || !ScriptInputs.equal(func, "setTokenURI(string)")) {
+            return ("", "transactions[1] is not the setTokenURI call");
+        }
+        (address uriTarget, bool uriTargetOk) = _readAddress(json, ".transactions[1].contractAddress");
+        if (!uriTargetOk || uriTarget != b.contractAddress) {
+            return ("", "transactions[1] did not call the deployed contract");
+        }
+        (string memory hash, bool hashOk) = _readString(json, ".transactions[1].hash");
+        if (!hashOk) return ("", "transactions[1] has no hash");
+        return (hash, "");
+    }
+
+    /// @dev `transactions[1]` must be the successful `setTokenURI` call to
+    /// the deployed contract, and `receipts[1]` its mined receipt: the token
+    /// URI the record names was set on the contract the record names.
     function _readTokenUriTransaction(string memory json, Broadcast memory b)
         private
         pure
         returns (Broadcast memory, string memory problem)
     {
-        (string memory kind, bool kindOk) = _readString(json, ".transactions[1].transactionType");
-        if (!kindOk || !ScriptInputs.equal(kind, "CALL")) return (b, "transactions[1] is not a call");
-        (string memory name, bool nameOk) = _readString(json, ".transactions[1].contractName");
-        if (!nameOk || !ScriptInputs.equal(name, "ProofOfVisit")) {
-            return (b, "transactions[1] did not call ProofOfVisit");
-        }
-        (string memory func, bool funcOk) = _readString(json, ".transactions[1].function");
-        if (!funcOk || !ScriptInputs.equal(func, "setTokenURI(string)")) {
-            return (b, "transactions[1] is not the setTokenURI call");
-        }
+        (string memory uriTxHash, string memory callProblem) = _readUriCall(json, b);
+        if (bytes(callProblem).length != 0) return (b, callProblem);
         bool ok;
         (b.tokenUri, ok) = _readString(json, ".transactions[1].arguments[0]");
         if (!ok || bytes(b.tokenUri).length == 0) return (b, "transactions[1] has no token URI argument");
         (string memory status, bool statusOk) = _readString(json, ".receipts[1].status");
-        if (!statusOk) return (b, "the setTokenURI transaction has no receipt yet");
+        if (!statusOk) {
+            return (b, "the setTokenURI transaction has no receipt yet; rerun the command with --resume");
+        }
         if (!ScriptInputs.equal(status, "0x1")) return (b, "the setTokenURI transaction failed on-chain");
+        (string memory receiptHash, bool receiptHashOk) = _readString(json, ".receipts[1].transactionHash");
+        if (!receiptHashOk || !ScriptInputs.equal(receiptHash, uriTxHash)) {
+            return (b, "receipts[1] does not match transactions[1]");
+        }
         return (b, "");
     }
 
@@ -330,6 +385,24 @@ contract Deploy is Script {
         (, bool ok) = _readString(json, ".transactions[2].transactionType");
         if (ok) return "the broadcast holds more than the two deployment transactions";
         return "";
+    }
+
+    /// @dev Reads only the record's deployment transaction and block, without
+    /// the full validation: a run that may replace the record must not depend
+    /// on the old contents still validating (a pinned version bump
+    /// invalidates committed records), and force never reads the file at all.
+    function _recordHead(string memory file)
+        private
+        view
+        returns (string memory transactionHash, uint256 deployBlock, bool readable)
+    {
+        string memory json = vm.readFile(file);
+        (string memory hash, bool hashOk) = _readString(json, ".transactionHash");
+        (uint256 blockNumber, bool blockOk) = _readUint(json, ".deployBlock");
+        if (hashOk && bytes(hash).length == 66 && blockOk && blockNumber > 0) {
+            return (hash, blockNumber, true);
+        }
+        return ("", 0, false);
     }
 
     /// @notice Writes the record and re-validates it with the same check CI

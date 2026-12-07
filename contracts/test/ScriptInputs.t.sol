@@ -151,6 +151,18 @@ contract ScriptInputsTest is Test {
         assertFalse(Deployments.isTokenUri("ipfs://"));
     }
 
+    function test_aCleanStatusOutputPassesAndADirtyOneIsRefused() public {
+        // `git status --porcelain` output: nothing but whitespace is clean.
+        ScriptInputs.requireCleanTreeFrom(bytes(""));
+        ScriptInputs.requireCleanTreeFrom(bytes("\n"));
+
+        // A modified or untracked file in the source the bytecode is built
+        // from is refused, naming the status output.
+        bytes memory dirty = bytes(" M src/ProofOfVisit.sol\n?? lib/forge-std\n");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.DirtyWorkingTree.selector, dirty));
+        this.cleanTreeFrom(dirty);
+    }
+
     // ------------------------------------------------------------------
     // External wrappers: `vm.expectRevert` needs a separate call frame.
     // ------------------------------------------------------------------
@@ -177,5 +189,9 @@ contract ScriptInputsTest is Test {
 
     function commitFrom(bytes memory output) external pure returns (string memory) {
         return ScriptInputs.gitCommitFrom(output);
+    }
+
+    function cleanTreeFrom(bytes memory output) external pure {
+        ScriptInputs.requireCleanTreeFrom(output);
     }
 }

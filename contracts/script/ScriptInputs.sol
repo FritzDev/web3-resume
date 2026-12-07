@@ -40,6 +40,13 @@ library ScriptInputs {
     /// @param output The raw output.
     error InvalidGitCommit(bytes output);
 
+    /// @notice `git status --porcelain` found uncommitted changes in the
+    /// source the deployed bytecode is built from, so the record would name
+    /// a commit whose source is not the bytecode on-chain. Commit or stash
+    /// first.
+    /// @param output The status output naming the files.
+    error DirtyWorkingTree(bytes output);
+
     /// @notice A script's post-condition did not hold after the broadcast it
     /// simulated; nothing is broadcast and nothing is recorded.
     /// @param check The check that failed.
@@ -125,6 +132,43 @@ library ScriptInputs {
             commit[i] = output[i];
         }
         return string(commit);
+    }
+
+    /// @notice Refuses a working tree with uncommitted changes in the source
+    /// the bytecode is built from: the contract, its libraries, the compiler
+    /// pin and the remappings. FFI is disabled unless `forge script` runs
+    /// with `--ffi`, like `gitCommit`.
+    function requireCleanTree(Vm vm) internal {
+        string[] memory command = new string[](8);
+        command[0] = "git";
+        command[1] = "status";
+        command[2] = "--porcelain";
+        command[3] = "--";
+        command[4] = "src";
+        command[5] = "lib";
+        command[6] = "foundry.toml";
+        command[7] = "remappings.txt";
+        try vm.ffi(command) returns (bytes memory output) {
+            requireCleanTreeFrom(output);
+        } catch {
+            revert GitCommitUnavailable("FFI is disabled: run forge script with --ffi so the script can check the working tree");
+        }
+    }
+
+    /// @notice Refuses `git status --porcelain` output that names any file:
+    /// empty (or whitespace-only) means the tree is clean. Split from
+    /// `requireCleanTree` so the refusal can be tested without FFI, like
+    /// `gitCommitFrom`.
+    /// @dev A porcelain line always holds a space between the status and
+    /// the path, so the output is never valid hex text and `vm.ffi` hands it
+    /// over as the bytes git printed.
+    function requireCleanTreeFrom(bytes memory output) internal pure {
+        for (uint256 i = 0; i < output.length; i++) {
+            bytes1 char = output[i];
+            if (char != 0x20 && char != 0x09 && char != 0x0a && char != 0x0d) {
+                revert DirtyWorkingTree(output);
+            }
+        }
     }
 
     /// @dev 20 raw bytes to their 40-character lowercase hex spelling.

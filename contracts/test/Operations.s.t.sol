@@ -100,6 +100,23 @@ contract GrantMinterScriptTest is OperationsFixture {
         _script._run(file, _SIGNER);
     }
 
+    function test_refusesToGrantTheCurrentAdminTheMinterRole() public {
+        (ProofOfVisit pov, string memory file) = _deployed("grant-current-admin");
+        // The admin role moved after the deployment; the recorded admin
+        // still signs, so only the on-chain check can refuse.
+        address rotated = makeAddr("rotated-admin");
+        // Cached before the pranks: reading the role inside the call would
+        // consume the registered prank.
+        bytes32 adminRole = pov.DEFAULT_ADMIN_ROLE();
+        vm.prank(_SIGNER);
+        pov.grantRole(adminRole, rotated);
+        vm.prank(rotated);
+        pov.revokeRole(adminRole, _SIGNER);
+
+        vm.expectRevert(abi.encodeWithSelector(GrantMinter.TargetIsAdmin.selector, rotated));
+        _script._run(file, rotated);
+    }
+
     function test_refusesToGrantASecondTime() public {
         (, string memory file) = _deployed("grant-twice");
         address relayer = makeAddr("twice-relayer");

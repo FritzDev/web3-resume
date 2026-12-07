@@ -26,8 +26,9 @@ import {ProofOfVisit} from "../src/ProofOfVisit.sol";
 /// transaction. The deployment file keeps the values recorded at deployment
 /// time and is not rewritten.
 contract GrantMinter is Script {
-    /// @notice `POV_MINTER` names the admin: the admin must never be able to
-    /// mint.
+    /// @notice `POV_MINTER` names an admin: the one recorded at deployment,
+    /// or whichever address holds `DEFAULT_ADMIN_ROLE` after a rotation. An
+    /// admin must never be able to mint.
     /// @param target The address that was asked for.
     error TargetIsAdmin(address target);
 
@@ -52,10 +53,17 @@ contract GrantMinter is Script {
             revert ScriptInputs.InvalidInput("POV_MINTER", "must not be the zero address");
         }
         Deployments.Deployment memory deployment = Deployments.parseFile(vm, deploymentFile);
-        if (target == deployment.admin) revert TargetIsAdmin(target);
 
         ProofOfVisit pov = ProofOfVisit(deployment.contractAddress);
+        // Cached in locals before the checks: every role getter is an
+        // external call (see ProofOfVisit.t.sol for why that matters).
+        bytes32 adminRole = pov.DEFAULT_ADMIN_ROLE();
         bytes32 minterRole = pov.MINTER_ROLE();
+        // The admin must never mint: neither the one recorded at deployment
+        // nor the current DEFAULT_ADMIN_ROLE holder after a rotation.
+        if (target == deployment.admin || pov.hasRole(adminRole, target)) {
+            revert TargetIsAdmin(target);
+        }
         if (pov.hasRole(minterRole, target)) revert AlreadyMinter(target);
 
         vm.startBroadcast();

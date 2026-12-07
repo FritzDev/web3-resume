@@ -192,8 +192,12 @@ What the script enforces before anything is broadcast:
 - It refuses to deploy over a chain whose `deployments/<chainId>.json`
   already records a deployment (see `POV_FORCE_REDEPLOY` below).
 - `--ffi` lets the script read `git rev-parse HEAD` for the record's
-  `gitCommit`; the record step cross-checks it against the commit foundry
-  recorded in the broadcast, so the file cannot record the wrong provenance.
+  `gitCommit` — the record step cross-checks it against the commit foundry
+  recorded in the broadcast, so the file cannot record the wrong provenance —
+  and run `git status --porcelain` over the source the compiler reads
+  (`src/`, `lib/`, `foundry.toml`, `remappings.txt`). A dirty tree is refused
+  with `DirtyWorkingTree` naming the files: the record claims the bytecode was
+  built from `gitCommit`, so commit or stash first.
 - `--verify` verifies the source through the chain's `[etherscan]` entry
   once the transactions are mined.
 
@@ -204,7 +208,28 @@ and writes `deployments/<chainId>.json` — which it validates with the same
 check CI runs on the committed files. It refuses when the inputs changed
 between the two steps, when the working tree's commit is not the one the
 deployment was built from, and when the broadcast's transactions failed or
-are not confirmed yet. Commit the file with the deployment notes.
+are not confirmed yet. A broadcast that is not provably newer than the
+record — an older leftover from another checkout, or a record that cannot
+be read — is refused with `StaleBroadcast` naming both transactions; the
+block numbers decide, and `POV_FORCE_REDEPLOY=true` is the way past one.
+Commit the file with the deployment notes.
+
+### An interrupted broadcast
+
+If the first run is interrupted after the transactions were sent — Ctrl-C
+while waiting for the receipts, or an RPC timeout — `run-latest.json` holds
+the transactions without their receipts, and every plain rerun refuses with
+`InvalidBroadcast("... has no receipt yet")`: a rerun broadcasts nothing, so
+it never fills them in. Fetch them with `--resume`, which completes the
+broadcast without deploying again:
+
+```console
+forge script script/Deploy.s.sol --rpc-url spicy --account pov-admin --resume --ffi
+```
+
+Once forge reports the transactions mined, the plain rerun records the
+deployment. `POV_FORCE_REDEPLOY=true` stays the last resort: it abandons the
+contract already on-chain and broadcasts a fresh one.
 
 ### Forcing a redeploy
 
@@ -212,7 +237,10 @@ Every run with `POV_FORCE_REDEPLOY=true` deploys a fresh contract, even when
 `deployments/<chainId>.json` already records one. Use it only for a
 deliberate redeploy: broadcast with the flag set, then run the command
 without it to record the new deployment over the old file, and unset it
-afterwards. Without the flag a recorded chain refuses to deploy again.
+afterwards. Without the flag a recorded chain refuses to deploy again, and
+a broadcast that is not provably newer than the record is refused with
+`StaleBroadcast` — the flag is also the way past a leftover broadcast from
+an older deployment.
 
 ### Verification fallback
 
@@ -249,11 +277,12 @@ POV_TOKEN_URI=ipfs://<new-cid> forge script script/SetTokenURI.s.sol \
 
 Grant before revoke: `RevokeMinter` cannot see how many minters are left,
 and a chain with no minter can no longer mint. Both refuse an address that
-is not the relayer (`NotAMinter`) or, for `GrantMinter`, the admin itself
-and an address that already holds the role. `SetTokenURI` validates the URI
-the way the deploy script does; `tokenURI` answers for a minted token only,
-so the change is confirmed by the `TokenURIUpdated` and ERC-4906
-`BatchMetadataUpdate` events it emits.
+is not the relayer (`NotAMinter`) or, for `GrantMinter`, the admin itself —
+the one recorded at deployment or the current `DEFAULT_ADMIN_ROLE` holder
+after a rotation — and an address that already holds the role. `SetTokenURI`
+validates the URI the way the deploy script does; `tokenURI` answers for a
+minted token only, so the change is confirmed by the `TokenURIUpdated` and
+ERC-4906 `BatchMetadataUpdate` events it emits.
 
 ## Add a chain
 

@@ -88,3 +88,7 @@ Mistakes worth not repeating, added by the agents (and reviewed in their PRs). O
 
 **L45 — Biome forbids control characters in a regex.** Writing the JSON-safety check as `/["\\\u0000-\u001f]/` failed `pnpm check` with `noControlCharactersInRegex`. Scan with a charCode loop instead — the same shape as the Solidity check it mirrors — rather than suppressing the rule.
 
+**L46 — A `vm.replace` mutation that unbalances the fixture fails at the first read, not the check it targets.** A replacement that re-added the closing quote the matched text already kept produced `…"","arguments"`, and malformed JSON surfaces as `chain does not match the RPC chain id` — the first broadcast check — not the setTokenURI check the test meant to hit. Make the replacement leave exactly what the match left behind, and copy the target text from the writer's own spacing (the record writes `"compilerVersion": "0.8.30"`, with a space); `_mutate` catching a no-op is the last line of defence, not the first.
+
+**L47 — Every field a broadcast check adds is another pair of locals on the stack.** F2's transaction and receipt reads pushed `_readTokenUriTransaction` over solc's stack limit at once. Split a broadcast reader by concern — call shape in one function, receipt in another — the way `_readDeploymentTransaction` already does, instead of inlining each new check into one frame.
+
