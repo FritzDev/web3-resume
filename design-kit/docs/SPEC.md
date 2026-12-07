@@ -50,7 +50,7 @@ connected ──Disconnect──▶ default
 
 ## 4. Proof of Visit
 
-Free, non-transferable (soulbound) NFT; one per wallet **per chain**; same image for everyone; chains: **Chiliz Chain** and **Base**. The visitor signs a message; the server relays the mint and pays gas.
+Free, non-transferable (soulbound) NFT; one per wallet **per chain**; same image for everyone; chains: **Chiliz Chain** and **Base**. The visitor signs a message; the server relays the mint and pays gas. The chains are configuration, not copy: the site offers the ids in `NEXT_PUBLIC_POV_CHAIN_IDS` (each with a `contracts/deployments/<chainId>.json`) and fills the `{chains}` placeholder in `content/*.json` and its own messages with their names at render time. The names above are the design preview, shown only when no chain is configured.
 
 ### Claim card states
 

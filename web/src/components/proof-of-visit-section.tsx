@@ -23,7 +23,7 @@ export type ProofOfVisitCopy = {
 };
 
 type ProofOfVisitSectionProps = ProofOfVisitCopy & {
-  /** The kit's facts; `{chains}` in a label is filled with the offered chain names. */
+  /** The kit's facts; `{chains}` in a label or a body is filled with the offered chain names. */
   facts: ResumeContent["proofOfVisitFacts"];
   chains: readonly [PovChain, ...PovChain[]];
   defaultChainId: number;
@@ -53,9 +53,10 @@ export function ProofOfVisitSection({
   const { open, reason } = useWallet();
   const copy: ClaimCardCopy = useClaimCardCopy(chains, selectedChainId);
   const commandStyle = { "--n": command.length } as CSSProperties;
-  // The kit has no chain names: its fact carries `{chains}`, filled here from the
-  // same list the card offers, so the copy can never name a chain we do not mint on.
+  // The kit has no chain names: its chain fact carries `{chains}`, filled here from
+  // the same list the card offers, so the copy can never name a chain we do not mint on.
   const chainNames = formatChainNames(chains, locale);
+  const fillChains = (text: string) => text.replaceAll("{chains}", chainNames);
 
   return (
     <section id="proof-of-visit" className="sec" aria-labelledby="h-pov">
@@ -85,8 +86,8 @@ export function ProofOfVisitSection({
             <ul className="pov-facts">
               {facts.map((fact) => (
                 <li key={fact.a}>
-                  <b>{fact.a.replaceAll("{chains}", chainNames)}</b>
-                  {fact.b}
+                  <b>{fillChains(fact.a)}</b>
+                  {fillChains(fact.b)}
                 </li>
               ))}
             </ul>
