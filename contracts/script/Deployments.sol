@@ -143,7 +143,7 @@ library Deployments {
         private
         pure
     {
-        uint256 start = _valueStart(json, path);
+        uint256 start = _valueStart(file, json, path);
         if (start == type(uint256).max || bytes(json)[start] != 0x22) {
             revert InvalidDeployment(file, string.concat(label, " must be a JSON string"));
         }
@@ -157,7 +157,7 @@ library Deployments {
         private
         pure
     {
-        uint256 start = _valueStart(json, path);
+        uint256 start = _valueStart(file, json, path);
         if (start == type(uint256).max) {
             revert InvalidDeployment(file, string.concat(label, " must be a JSON number"));
         }
@@ -180,86 +180,124 @@ library Deployments {
 
     /// @dev Foundry's serde parser keeps the last of two identical keys while a
     /// scanner finds the first, so a duplicate key could pass the type checks
-    /// and still carry a different value. Reject duplicates outright.
+    /// and still carry a different value. Reject duplicates outright, and fail
+    /// closed on malformed JSON instead of letting the scan stall or read out
+    /// of bounds before serde sees the file.
     function _rejectDuplicateKeys(string memory file, string memory json) private pure {
-        _checkDuplicates(file, bytes(json), _skipWhitespace(bytes(json), 0));
+        _checkDuplicates(file, bytes(json), 0);
     }
 
     function _checkDuplicates(string memory file, bytes memory raw, uint256 pos) private pure {
         pos = _skipWhitespace(raw, pos);
-        if (pos >= raw.length) return;
+        if (pos >= raw.length) revert InvalidDeployment(file, "malformed JSON");
         if (raw[pos] == 0x7b) {
             uint256 objectStart = pos;
             pos = _skipWhitespace(raw, pos + 1);
-            while (pos < raw.length && raw[pos] != 0x7d) {
-                if (raw[pos] != 0x22) return;
-                (string memory key, uint256 afterKey) = _readString(raw, pos);
-                if (_keyCount(raw, objectStart, key) > 1) {
+            if (pos < raw.length && raw[pos] == 0x7d) return;
+            while (true) {
+                if (pos >= raw.length || raw[pos] != 0x22) revert InvalidDeployment(file, "malformed JSON");
+                (string memory key, uint256 afterKey) = _readString(file, raw, pos);
+                if (_keyCount(file, raw, objectStart, key) > 1) {
                     revert InvalidDeployment(file, string.concat("duplicate key: ", key));
                 }
                 pos = _skipWhitespace(raw, afterKey);
-                if (pos >= raw.length || raw[pos] != 0x3a) return;
+                if (pos >= raw.length || raw[pos] != 0x3a) revert InvalidDeployment(file, "malformed JSON");
                 uint256 valueStart = _skipWhitespace(raw, pos + 1);
                 _checkDuplicates(file, raw, valueStart);
-                pos = _skipWhitespace(raw, _skipValue(raw, valueStart));
-                if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+                pos = _skipWhitespace(raw, _skipValue(file, raw, valueStart));
+                if (pos >= raw.length) revert InvalidDeployment(file, "malformed JSON");
+                if (raw[pos] == 0x2c) {
+                    pos = _skipWhitespace(raw, pos + 1);
+                    continue;
+                }
+                if (raw[pos] == 0x7d) return;
+                revert InvalidDeployment(file, "malformed JSON");
             }
         } else if (raw[pos] == 0x5b) {
             pos = _skipWhitespace(raw, pos + 1);
-            while (pos < raw.length && raw[pos] != 0x5d) {
+            if (pos < raw.length && raw[pos] == 0x5d) return;
+            while (true) {
                 _checkDuplicates(file, raw, pos);
-                pos = _skipWhitespace(raw, _skipValue(raw, pos));
-                if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+                pos = _skipWhitespace(raw, _skipValue(file, raw, pos));
+                if (pos >= raw.length) revert InvalidDeployment(file, "malformed JSON");
+                if (raw[pos] == 0x2c) {
+                    pos = _skipWhitespace(raw, pos + 1);
+                    continue;
+                }
+                if (raw[pos] == 0x5d) return;
+                revert InvalidDeployment(file, "malformed JSON");
             }
+        } else if (raw[pos] != 0x22 && !_isScalarStart(raw[pos])) {
+            revert InvalidDeployment(file, "malformed JSON");
         }
     }
 
-    function _keyCount(bytes memory raw, uint256 objectStart, string memory wanted)
+    function _keyCount(string memory file, bytes memory raw, uint256 objectStart, string memory wanted)
         private
         pure
         returns (uint256 count)
     {
         uint256 pos = _skipWhitespace(raw, objectStart + 1);
         while (pos < raw.length && raw[pos] != 0x7d) {
-            if (raw[pos] != 0x22) return count;
-            (string memory key, uint256 afterKey) = _readString(raw, pos);
+            if (raw[pos] != 0x22) revert InvalidDeployment(file, "malformed JSON");
+            (string memory key, uint256 afterKey) = _readString(file, raw, pos);
             if (_equal(key, wanted)) count++;
             pos = _skipWhitespace(raw, afterKey);
-            if (pos >= raw.length || raw[pos] != 0x3a) return count;
-            pos = _skipWhitespace(raw, _skipValue(raw, _skipWhitespace(raw, pos + 1)));
-            if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+            if (pos >= raw.length || raw[pos] != 0x3a) revert InvalidDeployment(file, "malformed JSON");
+            uint256 valueStart = _skipWhitespace(raw, pos + 1);
+            pos = _skipWhitespace(raw, _skipValue(file, raw, valueStart));
+            if (pos >= raw.length) return count;
+            if (raw[pos] == 0x2c) {
+                pos = _skipWhitespace(raw, pos + 1);
+            } else if (raw[pos] != 0x7d) {
+                revert InvalidDeployment(file, "malformed JSON");
+            }
         }
     }
 
+    /// @dev The first byte of a JSON scalar: a digit, `-`, `true`, `false` or `null`.
+    function _isScalarStart(bytes1 char) private pure returns (bool) {
+        return (char >= 0x30 && char <= 0x39) || char == 0x2d || char == 0x74 || char == 0x66 || char == 0x6e;
+    }
+
     /// @dev Index of the first byte of the value at `path`, or `type(uint256).max`.
-    function _valueStart(string memory json, string[] memory path) private pure returns (uint256) {
+    function _valueStart(string memory file, string memory json, string[] memory path) private pure returns (uint256) {
         bytes memory raw = bytes(json);
         uint256 pos = _skipWhitespace(raw, 0);
         for (uint256 depth = 0; depth < path.length; depth++) {
-            pos = _objectValueStart(raw, pos, path[depth]);
+            pos = _objectValueStart(file, raw, pos, path[depth]);
             if (pos == type(uint256).max) return pos;
         }
         return pos;
     }
 
     /// @dev Find `wanted`'s value in the object that starts at `pos` (a `{`).
-    function _objectValueStart(bytes memory raw, uint256 pos, string memory wanted) private pure returns (uint256) {
+    function _objectValueStart(string memory file, bytes memory raw, uint256 pos, string memory wanted)
+        private
+        pure
+        returns (uint256)
+    {
         if (pos >= raw.length || raw[pos] != 0x7b) return type(uint256).max;
         pos = _skipWhitespace(raw, pos + 1);
         while (pos < raw.length && raw[pos] != 0x7d) {
             if (raw[pos] != 0x22) return type(uint256).max;
-            (string memory key, uint256 afterKey) = _readString(raw, pos);
+            (string memory key, uint256 afterKey) = _readString(file, raw, pos);
             pos = _skipWhitespace(raw, afterKey);
             if (pos >= raw.length || raw[pos] != 0x3a) return type(uint256).max;
             uint256 valueStart = _skipWhitespace(raw, pos + 1);
             if (_equal(key, wanted)) return valueStart;
-            pos = _skipWhitespace(raw, _skipValue(raw, valueStart));
+            pos = _skipWhitespace(raw, _skipValue(file, raw, valueStart));
             if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+            else if (pos < raw.length && raw[pos] != 0x7d) return type(uint256).max;
         }
         return type(uint256).max;
     }
 
-    function _readString(bytes memory raw, uint256 pos) private pure returns (string memory value, uint256 next) {
+    function _readString(string memory file, bytes memory raw, uint256 pos)
+        private
+        pure
+        returns (string memory value, uint256 next)
+    {
         uint256 start = pos + 1;
         uint256 end = start;
         while (end < raw.length) {
@@ -270,6 +308,7 @@ library Deployments {
             if (raw[end] == 0x22) break;
             end++;
         }
+        if (end >= raw.length || raw[end] != 0x22) revert InvalidDeployment(file, "malformed JSON");
 
         // Decode the escapes so a key spelled `"cha\u0069nId"` matches `chainId`.
         bytes memory decoded = new bytes(end - start);
@@ -281,9 +320,10 @@ library Deployments {
                 continue;
             }
             i++;
-            if (i >= end) break;
+            if (i >= end) revert InvalidDeployment(file, "malformed JSON");
             if (raw[i] == 0x75) {
-                uint256 code = _hex4(raw, i + 1);
+                if (i + 4 >= end) revert InvalidDeployment(file, "malformed JSON");
+                uint256 code = _hex4(file, raw, i + 1);
                 i += 5;
                 if (code < 0x80) {
                     decoded[length++] = bytes1(uint8(code));
@@ -304,7 +344,7 @@ library Deployments {
         for (uint256 j = 0; j < length; j++) {
             text[j] = decoded[j];
         }
-        return (string(text), end < raw.length ? end + 1 : raw.length);
+        return (string(text), end + 1);
     }
 
     function _unescape(bytes1 escape) private pure returns (bytes1) {
@@ -316,25 +356,25 @@ library Deployments {
         return escape; // \" \\ \/ and any other escape keep their character
     }
 
-    function _hex4(bytes memory raw, uint256 pos) private pure returns (uint256 value) {
+    function _hex4(string memory file, bytes memory raw, uint256 pos) private pure returns (uint256 value) {
         for (uint256 i = 0; i < 4; i++) {
-            if (pos + i >= raw.length) return 0;
-            value = value * 16 + _hexValue(raw[pos + i]);
+            value = value * 16 + _hexDigit(file, raw[pos + i]);
         }
     }
 
-    function _hexValue(bytes1 char) private pure returns (uint256) {
+    function _hexDigit(string memory file, bytes1 char) private pure returns (uint256) {
         if (char >= 0x30 && char <= 0x39) return uint8(char) - 0x30;
         if (char >= 0x61 && char <= 0x66) return uint8(char) - 0x57;
         if (char >= 0x41 && char <= 0x46) return uint8(char) - 0x37;
-        return 0;
+        revert InvalidDeployment(file, "malformed JSON");
     }
 
-    function _skipValue(bytes memory raw, uint256 pos) private pure returns (uint256) {
-        if (pos >= raw.length) return pos;
+    function _skipValue(string memory file, bytes memory raw, uint256 pos) private pure returns (uint256) {
+        pos = _skipWhitespace(raw, pos);
+        if (pos >= raw.length) revert InvalidDeployment(file, "malformed JSON");
         bytes1 first = raw[pos];
         if (first == 0x22) {
-            (, uint256 next) = _readString(raw, pos);
+            (, uint256 next) = _readString(file, raw, pos);
             return next;
         }
         if (first == 0x7b || first == 0x5b) {
@@ -342,7 +382,7 @@ library Deployments {
             uint256 depth = 0;
             while (pos < raw.length) {
                 if (raw[pos] == 0x22) {
-                    (, uint256 next) = _readString(raw, pos);
+                    (, uint256 next) = _readString(file, raw, pos);
                     pos = next;
                     continue;
                 }
@@ -354,8 +394,9 @@ library Deployments {
                 }
                 pos++;
             }
-            return raw.length;
+            revert InvalidDeployment(file, "malformed JSON");
         }
+        if (!_isScalarStart(first)) revert InvalidDeployment(file, "malformed JSON");
         while (pos < raw.length) {
             bytes1 char = raw[pos];
             if (

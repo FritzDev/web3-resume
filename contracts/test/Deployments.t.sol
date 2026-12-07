@@ -202,6 +202,16 @@ contract DeploymentsTest is Test {
         );
     }
 
+    function test_rejectsMalformedJson() public {
+        _group = "malformed";
+        _expectInvalid('{"a":[}', "malformed JSON");
+        _expectInvalid('{"a":[1}', "malformed JSON");
+        _expectInvalid('{"a":[1', "malformed JSON");
+        _expectInvalid('{"a":}', "malformed JSON");
+        _expectInvalid('{"a":', "malformed JSON");
+        _expectInvalid('{"name":"abc\\', "malformed JSON");
+    }
+
     function test_rejectsDuplicateKeys() public {
         _group = "duplicates";
         string memory valid = _validJson(31337, "");
