@@ -84,3 +84,5 @@ Mistakes worth not repeating, added by the agents (and reviewed in their PRs). O
 
 **L43 — Slither's `filter_paths` is an unanchored regex against absolute paths.** The review's suggested anchors (`^lib/`) would have matched nothing and silently turned the filter off, while the bare form also hid any `src/lib/` or `src/test/` file. Keep the project directory in each pattern (`contracts/lib/`) and prove filtering with a probe file under `src/lib/` and `src/test/` that must still be reported.
 
+**L44 — A gas snapshot entry cannot contain a path.** `test_malformedFileInDeploymentsMakesTheCheckFail` asserts an error that carries the absolute project path, so its gas grew with the checkout path (78622 locally, 75180 on the runner) and `forge snapshot --check` failed on code that had not changed. Leave tests that read directories or build absolute paths out of the snapshot (`--no-match-contract DeploymentsTest`), and check the snapshot from a path of another length before trusting it.
+

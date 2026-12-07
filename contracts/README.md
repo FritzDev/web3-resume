@@ -14,7 +14,7 @@ schema/               the JSON Schema those files follow
 foundry.toml          pinned compiler, EVM version and chain configuration
 slither.config.json   static-analysis settings: foundry, src/ only, medium bar
 requirements-slither.txt Slither and its dependencies, pinned for CI
-.gas-snapshot         gas per test, checked in CI
+.gas-snapshot         gas per contract test, checked in CI
 ```
 
 The deploy script is #20. Until then `deployments/` holds only `.gitkeep` and
@@ -46,8 +46,8 @@ Run them from `contracts/`.
 | `forge build` | Compile with the pinned solc |
 | `forge build --sizes` | Compile and show contract size margins |
 | `forge test -vvv` | Unit, fuzz, invariant and deployment checks |
-| `forge snapshot` | Write `.gas-snapshot`, after an intended gas change |
-| `forge snapshot --check` | Fail if any test's gas differs from `.gas-snapshot` |
+| `forge snapshot --no-match-contract DeploymentsTest` | Write `.gas-snapshot`, after an intended gas change |
+| `forge snapshot --check --no-match-contract DeploymentsTest` | Fail if any test's gas differs from `.gas-snapshot` |
 | `./scripts/check-coverage.sh` | Fail unless `src/` is 100% lines and branches |
 | `.venv/bin/slither .` | Static analysis, failing at medium and above |
 | `forge fmt --check` | Formatting (CI fails on a diff; `forge fmt` fixes it) |
@@ -90,9 +90,13 @@ pushing; CI runs the same commands.
   `detectors_to_exclude` in `slither.config.json` silences a detector for the
   whole project, so it is a last resort and the pull request must justify it;
   never lower the bar for a whole file.
-- **Gas.** `.gas-snapshot` is committed and `forge snapshot --check` fails when
-  any test's gas changes. Run `forge snapshot` and commit the file with the
-  intended change, so the difference is visible in the pull request.
+- **Gas.** `.gas-snapshot` is committed and
+  `forge snapshot --check --no-match-contract DeploymentsTest` fails when a
+  contract test's gas changes. Run the same command without `--check` and
+  commit the file with the intended change, so the difference is visible in the
+  pull request. The deployment check's tests are left out: they read
+  directories with absolute paths, so their gas follows the checkout path and
+  can never match between a laptop and the runner.
 - **Size.** `forge build --sizes` fails when a runtime contract exceeds the
   24 KB EIP-170 limit.
 

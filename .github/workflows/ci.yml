@@ -8,7 +8,8 @@
 #   Typecheck          pnpm typecheck
 #   Unit tests         pnpm test
 #   Contracts          forge fmt --check, forge build --sizes, forge test,
-#                      forge snapshot --check, the deployments check
+#                      forge snapshot --check (contract tests), the deployments
+#                      check
 #   Contracts coverage scripts/check-coverage.sh: 100% of src/ lines and branches
 #   Contracts analysis Slither at medium and above, pinned
 #   Build              pnpm build, then uploads web/.next for the e2e shards
@@ -173,7 +174,7 @@ jobs:
         run: forge test -vvv
 
       - name: Check the gas snapshot
-        run: forge snapshot --check
+        run: forge snapshot --check --no-match-contract DeploymentsTest
 
       - name: Check deployments
         run: forge script script/CheckDeployments.s.sol:CheckDeployments

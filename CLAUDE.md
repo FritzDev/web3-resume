@@ -38,7 +38,7 @@ Install Foundry 1.10.0 (`foundryup --install v1.10.0`) and the pinned dependenci
 | `forge build --sizes` | Compile and show contract size margins; fails above 24 KB |
 | `forge test -vvv` | Unit, fuzz, invariant and deployment checks |
 | `./scripts/check-coverage.sh` | Fail unless `src/` is 100% lines and branches |
-| `forge snapshot --check` | Fail if a test's gas differs from `.gas-snapshot` (`forge snapshot` rewrites it) |
+| `forge snapshot --check --no-match-contract DeploymentsTest` | Fail if a contract test's gas differs from `.gas-snapshot` (`forge snapshot --no-match-contract DeploymentsTest` rewrites it) |
 | `.venv/bin/slither .` | Static analysis at medium and above (pinned in `slither.config.json`) |
 | `forge fmt --check` | Formatting check (`forge fmt` writes the fixes) |
 | `forge script script/CheckDeployments.s.sol:CheckDeployments` | Validate every file in `deployments/` |
