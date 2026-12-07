@@ -14,12 +14,14 @@ evm_version = "prague"
 optimizer = true
 optimizer_runs = 200
 # The deployment check reads and writes deployments/, and reads the versions it
-# validates against from foundry.toml. The tests' scratch files go to test/.tmp
-# so they never race the check that enumerates deployments/. Nothing else is
-# readable or writable.
+# validates against from foundry.toml. The deploy script also reads the
+# broadcast receipts foundry writes to broadcast/ after a --broadcast run. The
+# tests' scratch files go to test/.tmp so they never race the check that
+# enumerates deployments/. Nothing else is readable or writable.
 fs_permissions = [
   { access = "read-write", path = "./deployments" },
   { access = "read-write", path = "./test/.tmp" },
+  { access = "read", path = "./broadcast" },
   { access = "read", path = "./foundry.toml" },
 ]
 

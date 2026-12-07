@@ -7,14 +7,11 @@ chain the site lists.
 ```
 src/                  Solidity contracts (ProofOfVisit, ERC-5192 interface)
 test/                 unit, fuzz, invariant and deployment checks
-script/               deployment and deployment-check scripts
+script/               deploy, operate and deployment-check scripts
 deployments/          one <chainId>.json per deployed contract
 schema/               the JSON Schema those files follow
 foundry.toml          pinned compiler, EVM version and chain configuration
 ```
-
-The deploy script is #20. Until then `deployments/` holds only `.gitkeep` and
-the check accepts it.
 
 ## Requirements
 
@@ -158,6 +155,106 @@ differs from `foundry.toml`. `forge test` runs it on the committed files, and a
 test in `test/Deployments.t.sol` proves a malformed file makes it fail. CI also
 runs `forge script script/CheckDeployments.s.sol:CheckDeployments`.
 
+## Deploying
+
+One script, one command, for every chain the configuration lists. A
+`forge script` runs against a fork and its transactions are mined after the
+script returns, so a deployment runs in two steps with the same command: the
+first broadcasts the deployment, the second — run again once forge reports
+`ONCHAIN EXECUTION COMPLETE` — checks the contract on-chain and writes the
+record. The second step broadcasts nothing; no wallet is needed.
+
+Deployment keys never live in a file or an environment variable. Import the
+admin wallet to Foundry's keystore once (the deploy scripts accept
+`--ledger` just as well):
+
+```console
+cast wallet import pov-admin --interactive
+```
+
+Set the variables the deployment needs (`.env.example` names them):
+`RPC_URL_<chainId>`, `POV_ADMIN`, `POV_MINTER` and `POV_TOKEN_URI`, plus the
+optional `POV_CHAIN_NAME` (written to the record for a chain the site's
+chain library does not know; defaults to "Chain <id>"). Then:
+
+```console
+forge script script/Deploy.s.sol --rpc-url spicy --account pov-admin --broadcast --verify --ffi
+```
+
+What the script enforces before anything is broadcast:
+
+- The signer must be `POV_ADMIN`: the constructor grants the admin
+  `DEFAULT_ADMIN_ROLE` and `setTokenURI` is restricted to it, so any other
+  account fails the simulation and nothing is sent.
+- It refuses a missing or zero `POV_ADMIN` or `POV_MINTER`, an admin that is
+  also the minter, and a missing `POV_TOKEN_URI` or one that is not
+  `ipfs://`, `https://` or `ar://`.
+- It refuses to deploy over a chain whose `deployments/<chainId>.json`
+  already records a deployment (see `POV_FORCE_REDEPLOY` below).
+- `--ffi` lets the script read `git rev-parse HEAD` for the record's
+  `gitCommit`; the record step cross-checks it against the commit foundry
+  recorded in the broadcast, so the file cannot record the wrong provenance.
+- `--verify` verifies the source through the chain's `[etherscan]` entry
+  once the transactions are mined.
+
+Run the same command again after the broadcast. That step reads the mined
+receipts from `broadcast/Deploy.s.sol/<chainId>/run-latest.json`, checks the
+roles, the token URI, the ERC interfaces and `totalMinted() == 0` on-chain,
+and writes `deployments/<chainId>.json` — which it validates with the same
+check CI runs on the committed files. It refuses when the inputs changed
+between the two steps, when the working tree's commit is not the one the
+deployment was built from, and when the broadcast's transactions failed or
+are not confirmed yet. Commit the file with the deployment notes.
+
+### Forcing a redeploy
+
+Every run with `POV_FORCE_REDEPLOY=true` deploys a fresh contract, even when
+`deployments/<chainId>.json` already records one. Use it only for a
+deliberate redeploy: broadcast with the flag set, then run the command
+without it to record the new deployment over the old file, and unset it
+afterwards. Without the flag a recorded chain refuses to deploy again.
+
+### Verification fallback
+
+`--verify` runs after the broadcast; if it fails (explorer hiccup, rerun),
+verify by hand — the `[etherscan]` entry supplies the verifier, the key and
+its URL:
+
+```console
+forge verify-contract --rpc-url spicy --watch \
+  --constructor-args $(cast abi-encode "constructor(address,address)" "$POV_ADMIN" "$POV_MINTER") \
+  <address> src/ProofOfVisit.sol:ProofOfVisit
+```
+
+## Operating the deployment
+
+The operation scripts read the contract address from
+`deployments/<chainId>.json`; the chain comes from `block.chainid`, so the
+commands are the same on every chain. The signer must be the deployment's
+admin — the contract's role checks refuse any other account before anything
+is broadcast — and the record is never rewritten: it describes the
+deployment, not the later operations.
+
+```console
+# Relayer rotation: grant the new wallet, then revoke the old one
+POV_MINTER=<new-relayer> forge script script/GrantMinter.s.sol \
+  --rpc-url spicy --account pov-admin --broadcast
+POV_MINTER=<old-relayer> forge script script/RevokeMinter.s.sol \
+  --rpc-url spicy --account pov-admin --broadcast
+
+# Change the metadata URI
+POV_TOKEN_URI=ipfs://<new-cid> forge script script/SetTokenURI.s.sol \
+  --rpc-url spicy --account pov-admin --broadcast
+```
+
+Grant before revoke: `RevokeMinter` cannot see how many minters are left,
+and a chain with no minter can no longer mint. Both refuse an address that
+is not the relayer (`NotAMinter`) or, for `GrantMinter`, the admin itself
+and an address that already holds the role. `SetTokenURI` validates the URI
+the way the deploy script does; `tokenURI` answers for a minted token only,
+so the change is confirmed by the `TokenURIUpdated` and ERC-4906
+`BatchMetadataUpdate` events it emits.
+
 ## Add a chain
 
 Configuration only; no contract code changes.
@@ -172,12 +269,12 @@ Configuration only; no contract code changes.
    chain needs a new one.
 3. Run the EVM re-check above. If the chain cannot run Prague, nothing ships
    until every chain moves to the lower version and all are redeployed.
-4. Deploy with the #20 script: `--rpc-url <alias> --account <keystore>
-   --verify`. The script sets the token URI with `setTokenURI` right after
-   deployment, before any mint. Record the address, block, transaction,
-   commit, compiler and EVM versions, admin, minter and the token URI set.
-5. Write `deployments/<chainId>.json`, run the deployment check, and commit it
-   with the deployment notes.
+4. Deploy as described under [Deploying](#deploying): the script validates
+   its inputs, broadcasts the deployment and the `setTokenURI` call, and the
+   rerun writes the record. No address, block or transaction is copied by
+   hand.
+5. Commit `deployments/<chainId>.json` with the deployment notes, and run
+   the deployment check.
 6. Add the chain id to `NEXT_PUBLIC_POV_CHAIN_IDS` (comma-separated, order is
    the order the site offers) and set its `RPC_URL_<chainId>` where the site
    runs too.

@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+import {Test} from "forge-std/Test.sol";
+import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
+import {Deployments} from "../script/Deployments.sol";
+import {Deploy} from "../script/Deploy.s.sol";
+import {ProofOfVisit} from "../src/ProofOfVisit.sol";
+
+/// @notice The deploy script, tested like the contract: every rule it
+/// enforces gets a test that proves it, and every refusal gets the input that
+/// triggers it. The two steps of a deployment run against the test chain,
+/// with the broadcast receipts written by hand from the shape forge writes
+/// them in, so no network and no key are needed.
+contract DeployScriptTest is Test {
+    /// @dev In a test, broadcast transactions run as Foundry's default
+    /// sender, so the admin under test signs with it. This well-known
+    /// development address is not a secret.
+    address private constant _SIGNER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
+    string private constant _URI = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
+    string private constant _COMMIT = "a11ce00000000000000000000000000000000001";
+    string private constant _DEPLOY_TX = "0x0000000000000000000000000000000000000000000000000000000000000001";
+    string private constant _URI_TX = "0x0000000000000000000000000000000000000000000000000000000000000002";
+    string private constant _REDEPLOY_TX = "0x0000000000000000000000000000000000000000000000000000000000000003";
+
+    Deploy private _script;
+    string private _group;
+    uint256 private _case;
+
+    function setUp() public {
+        _script = new Deploy();
+    }
+
+    // ------------------------------------------------------------------
+    // Step 1: the deploy phase
+    // ------------------------------------------------------------------
+
+    function test_deployPhaseDeploysWithTheRecordedState() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("deploy");
+
+        ProofOfVisit pov = _script._run(c, _deploymentFile(dir), _missingBroadcastFile(dir));
+
+        bytes32 adminRole = pov.DEFAULT_ADMIN_ROLE();
+        bytes32 minterRole = pov.MINTER_ROLE();
+        assertTrue(pov.hasRole(adminRole, c.admin), "the admin holds DEFAULT_ADMIN_ROLE");
+        assertTrue(pov.hasRole(minterRole, c.minter), "the relayer holds MINTER_ROLE");
+        assertFalse(pov.hasRole(minterRole, c.admin), "the admin cannot mint");
+        assertFalse(pov.hasRole(adminRole, c.minter), "the relayer cannot manage roles");
+        assertEq(pov.totalMinted(), 0, "nothing is minted");
+        // `tokenURI` answers for a minted token only, so prove the URI the
+        // way a visitor's claim would read it.
+        vm.prank(c.minter);
+        uint256 tokenId = pov.mint(makeAddr("visitor"));
+        assertEq(pov.tokenURI(tokenId), c.tokenUri, "the token URI was set before any mint");
+
+        _cleanup(dir);
+    }
+
+    function test_deployPhaseRefusesASignerWhoIsNotTheAdmin() public {
+        Deploy.Config memory c = _config();
+        // A signer that is not the admin the inputs name: the deployment
+        // constructor still runs, but `setTokenURI` is restricted to the
+        // admin, so the simulation fails before anything is broadcast.
+        c.admin = makeAddr("another-admin");
+        string memory dir = _freshDir("not-admin");
+
+        vm.expectRevert(
+            abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, _SIGNER, bytes32(0))
+        );
+        _script._run(c, _deploymentFile(dir), _missingBroadcastFile(dir));
+
+        _cleanup(dir);
+    }
+
+    // ------------------------------------------------------------------
+    // Step 2: verifying the broadcast and writing the record
+    // ------------------------------------------------------------------
+
+    function test_finalizeChecksTheChainAndWritesTheRecord() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("finalize");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX));
+
+        ProofOfVisit recorded = _script._run(c, deploymentFile, broadcastFile);
+
+        assertEq(address(recorded), address(pov), "the record names the deployed contract");
+        Deployments.Deployment memory d = Deployments.parseFile(vm, deploymentFile);
+        assertEq(d.chainId, c.chainId, "chainId");
+        assertEq(d.name, c.chainName, "name");
+        assertEq(d.contractAddress, address(pov), "address");
+        assertEq(d.deployBlock, 2, "deployBlock");
+        assertEq(d.transactionHash, _DEPLOY_TX, "transactionHash");
+        assertEq(d.gitCommit, c.gitCommit, "gitCommit");
+        assertEq(d.compilerVersion, _solc(), "compilerVersion");
+        assertEq(d.evmVersion, _evmVersion(), "evmVersion");
+        assertEq(d.admin, c.admin, "admin");
+        assertEq(d.minter, c.minter, "minter");
+        assertEq(d.tokenUri, c.tokenUri, "tokenUri");
+
+        _cleanup(dir);
+    }
+
+    function test_aRecordedDeploymentIsNotDeployedOverAgain() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("recorded");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // Rerunning the command after the record is written refuses, even
+        // with the broadcast receipts still on disk.
+        vm.expectRevert(abi.encodeWithSelector(Deploy.DeploymentAlreadyRecorded.selector, deploymentFile));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
+    }
+
+    function test_aNewerBroadcastOverwritesTheStaleRecord() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("newer");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit first = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(first, c, _DEPLOY_TX, "0x2", _URI_TX));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // A forced redeploy broadcasts a second deployment...
+        c.force = true;
+        ProofOfVisit second = _script._run(c, deploymentFile, broadcastFile);
+        vm.writeFile(broadcastFile, _broadcastJson(second, c, _REDEPLOY_TX, "0x5", _URI_TX));
+
+        // ...and the next run records it over the first, without the flag.
+        c.force = false;
+        _script._run(c, deploymentFile, broadcastFile);
+        Deployments.Deployment memory d = Deployments.parseFile(vm, deploymentFile);
+        assertEq(d.contractAddress, address(second), "the record names the newer deployment");
+        assertEq(d.transactionHash, _REDEPLOY_TX, "the record holds the newer transaction");
+        assertEq(d.deployBlock, 5, "the record holds the newer block");
+
+        _cleanup(dir);
+    }
+
+    function test_forceDeploysDespiteARecordedFile() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("force");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit first = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(first, c, _DEPLOY_TX, "0x2", _URI_TX));
+        _script._run(c, deploymentFile, broadcastFile);
+        vm.removeFile(broadcastFile);
+
+        c.force = true;
+        ProofOfVisit second = _script._run(c, deploymentFile, broadcastFile);
+        assertTrue(address(second) != address(first), "force deploys a fresh contract");
+        Deployments.Deployment memory d = Deployments.parseFile(vm, deploymentFile);
+        assertEq(d.contractAddress, address(first), "the stale record is untouched by the deploy phase");
+
+        _cleanup(dir);
+    }
+
+    // ------------------------------------------------------------------
+    // Step 2 refusals: broadcasts that cannot be recorded
+    // ------------------------------------------------------------------
+
+    function test_finalizeRefusesAFailedDeploymentTransaction() public {
+        _group = "failed-tx";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        // Receipt 0 is the only one with a block number between status and hash.
+        _expectBroadcastProblem(
+            _mutate(json, '{"status":"0x1","blockNumber"', '{"status":"0x0","blockNumber"'),
+            "the deployment transaction failed on-chain"
+        );
+    }
+
+    function test_finalizeRefusesAnUnconfirmedDeploymentTransaction() public {
+        _group = "pending-tx";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        // Renaming receipt 0's status key leaves the transaction without a
+        // receipt the script can read. Receipt 1 has no block number, so the
+        // target text is unique.
+        _expectBroadcastProblem(
+            _mutate(json, '{"status":"0x1","blockNumber"', '{"pendingStatus":"0x1","blockNumber"'),
+            "the deployment transaction has no receipt yet"
+        );
+    }
+
+    function test_finalizeRefusesAFailedSetTokenUriTransaction() public {
+        _group = "failed-uri-tx";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        // Receipt 1 is the only one whose object starts with the hash of the
+        // setTokenURI transaction.
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat('{"status":"0x1","transactionHash":"', _URI_TX),
+                string.concat('{"status":"0x0","transactionHash":"', _URI_TX)
+            ),
+            "the setTokenURI transaction failed on-chain"
+        );
+    }
+
+    function test_finalizeRefusesAnUnconfirmedSetTokenUriTransaction() public {
+        _group = "pending-uri-tx";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        _expectBroadcastProblem(
+            _mutate(json, string.concat(',{"status":"0x1","transactionHash":"', _URI_TX, '"}]}'), "]}"),
+            "the setTokenURI transaction has no receipt yet"
+        );
+    }
+
+    function test_finalizeRefusesABroadcastWithMoreThanTheTwoTransactions() public {
+        _group = "third-tx";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                '"]}],"receipts"',
+                '"]},{"hash":"0x0000000000000000000000000000000000000000000000000000000000000004","transactionType":"CALL"}],"receipts"'
+            ),
+            "the broadcast holds more than the two deployment transactions"
+        );
+    }
+
+    function test_finalizeRefusesABroadcastFromAnotherChain() public {
+        _group = "wrong-chain";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        _expectBroadcastProblem(_mutate(json, '"chain":31337', '"chain":999'), "chain does not match the RPC chain id");
+    }
+
+    function test_finalizeRefusesAMalformedBroadcastFile() public {
+        _group = "malformed-broadcast";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        _expectBroadcastProblem(string.concat(json, '"'), "chain does not match the RPC chain id");
+    }
+
+    function test_anUnusableBroadcastDeploysAgainOnlyWhenForced() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("unusable");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        vm.writeFile(broadcastFile, _mutate(json, '{"status":"0x1","blockNumber"', '{"status":"0x0","blockNumber"'));
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                Deploy.InvalidBroadcast.selector, broadcastFile, "the deployment transaction failed on-chain"
+            )
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+
+        c.force = true;
+        ProofOfVisit second = _script._run(c, deploymentFile, broadcastFile);
+        assertTrue(address(second) != address(pov), "force deploys past the failed broadcast");
+
+        _cleanup(dir);
+    }
+
+    // ------------------------------------------------------------------
+    // Step 2 refusals: the environment no longer matches the deployment
+    // ------------------------------------------------------------------
+
+    function test_finalizeRefusesWhenTheInputsChangedSinceTheDeployment() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("changed");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX));
+
+        Deploy.Config memory changed = _config();
+        changed.admin = makeAddr("moved-admin");
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                Deploy.InputChangedAtDeployment.selector, "POV_ADMIN", vm.toString(c.admin), vm.toString(changed.admin)
+            )
+        );
+        _script._run(changed, deploymentFile, broadcastFile);
+
+        changed = _config();
+        changed.minter = makeAddr("moved-minter");
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                Deploy.InputChangedAtDeployment.selector,
+                "POV_MINTER",
+                vm.toString(c.minter),
+                vm.toString(changed.minter)
+            )
+        );
+        _script._run(changed, deploymentFile, broadcastFile);
+
+        changed = _config();
+        changed.tokenUri = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdiN";
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                Deploy.InputChangedAtDeployment.selector, "POV_TOKEN_URI", c.tokenUri, changed.tokenUri
+            )
+        );
+        _script._run(changed, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
+    }
+
+    function test_finalizeRefusesACommitMismatch() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("commit");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX));
+
+        Deploy.Config memory moved = _config();
+        moved.gitCommit = "deadbe0000000000000000000000000000000002";
+        vm.expectRevert(abi.encodeWithSelector(Deploy.CommitMismatch.selector, "a11ce00", moved.gitCommit));
+        _script._run(moved, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    function _config() internal returns (Deploy.Config memory c) {
+        c = Deploy.Config({
+            chainId: block.chainid,
+            admin: _SIGNER,
+            minter: makeAddr("minter"),
+            tokenUri: _URI,
+            chainName: "Test Chain",
+            force: false,
+            gitCommit: _COMMIT
+        });
+    }
+
+    /// @dev The receipts of a deployment already simulated by `_run`, in the
+    /// shape forge writes to `run-latest.json` after `--broadcast`.
+    function _broadcastJson(
+        ProofOfVisit pov,
+        Deploy.Config memory c,
+        string memory deployTx,
+        string memory deployBlock,
+        string memory uriTx
+    ) internal pure returns (string memory) {
+        return string.concat(
+            '{"chain":',
+            vm.toString(c.chainId),
+            ',"commit":"a11ce00",',
+            '"transactions":[{"hash":"',
+            deployTx,
+            '","transactionType":"CREATE","contractName":"ProofOfVisit","contractAddress":"',
+            vm.toString(address(pov)),
+            '","arguments":["',
+            vm.toString(c.admin),
+            '","',
+            vm.toString(c.minter),
+            '"]},{"hash":"',
+            uriTx,
+            '","transactionType":"CALL","contractName":"ProofOfVisit","function":"setTokenURI(string)","arguments":["',
+            c.tokenUri,
+            '"]}],',
+            '"receipts":[',
+            _deploymentReceipt(address(pov), deployTx, deployBlock),
+            ',{"status":"0x1","transactionHash":"',
+            uriTx,
+            '"}]}'
+        );
+    }
+
+    function _deploymentReceipt(address contractAddress, string memory deployTx, string memory deployBlock)
+        internal
+        pure
+        returns (string memory)
+    {
+        return string.concat(
+            '{"status":"0x1","blockNumber":"',
+            deployBlock,
+            '","transactionHash":"',
+            deployTx,
+            '","contractAddress":"',
+            vm.toString(contractAddress),
+            '"}'
+        );
+    }
+
+    /// @dev Deploys through the script first, so the broadcast fixture
+    /// describes a contract that really exists with the deployed state.
+    function _deployedBroadcastJson(
+        Deploy.Config memory c,
+        string memory deployTx,
+        string memory deployBlock,
+        string memory uriTx
+    ) internal returns (string memory) {
+        string memory dir = _freshDir(string.concat("deployed-", _group, "-", vm.toString(_case)));
+        ProofOfVisit pov = _script._run(c, _deploymentFile(dir), _missingBroadcastFile(dir));
+        _cleanup(dir);
+        return _broadcastJson(pov, c, deployTx, deployBlock, uriTx);
+    }
+
+    /// @dev Runs the finalize step against a broadcast that must be refused
+    /// with exactly `problem`.
+    function _expectBroadcastProblem(string memory json, string memory problem) internal {
+        _case++;
+        string memory dir = _freshDir(string.concat("bad-", _group, "-", vm.toString(_case)));
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+        vm.writeFile(broadcastFile, json);
+
+        Deploy.Config memory c = _config();
+        vm.expectRevert(abi.encodeWithSelector(Deploy.InvalidBroadcast.selector, broadcastFile, problem));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
+    }
+
+    function _deploymentFile(string memory dir) internal pure returns (string memory) {
+        return string.concat(dir, "/31337.json");
+    }
+
+    function _broadcastFile(string memory dir) internal pure returns (string memory) {
+        return string.concat(dir, "/run-latest.json");
+    }
+
+    /// @dev A path that does not exist: no broadcast has been recorded.
+    function _missingBroadcastFile(string memory dir) internal pure returns (string memory) {
+        return string.concat(dir, "/no-broadcast.json");
+    }
+
+    function _freshDir(string memory name) internal returns (string memory dir) {
+        dir = string.concat("test/.tmp/deploy-", name);
+        if (vm.exists(dir)) vm.removeDir(dir, true);
+        vm.createDir(dir, true);
+    }
+
+    function _cleanup(string memory dir) internal {
+        if (vm.exists(dir)) vm.removeDir(dir, true);
+    }
+
+    function _solc() internal view returns (string memory) {
+        return vm.parseTomlString(vm.readFile("foundry.toml"), ".profile.default.solc");
+    }
+
+    function _evmVersion() internal view returns (string memory) {
+        return vm.parseTomlString(vm.readFile("foundry.toml"), ".profile.default.evm_version");
+    }
+
+    /// @dev `vm.replace` returns its input unchanged when `from` is absent, so
+    /// require the mutation to have happened instead of silently testing the
+    /// valid broadcast.
+    function _mutate(string memory value, string memory from, string memory to) internal pure returns (string memory) {
+        string memory out = vm.replace(value, from, to);
+        require(keccak256(bytes(out)) != keccak256(bytes(value)), "test mutation did not apply");
+        return out;
+    }
+}
