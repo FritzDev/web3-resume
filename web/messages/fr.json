@@ -104,7 +104,7 @@
     "okB": "Merci ! Je vous réponds rapidement.",
     "another": "Envoyer un autre message",
     "privH": "Confidentialité",
-    "priv": "Aucun cookie, aucun suivi. Connecter un wallet lit uniquement son adresse publique, qui n’est pas conservée. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire servent uniquement à vous répondre."
+    "priv": "Aucun cookie d’analyse ou de suivi. Connecter un wallet lit son adresse publique et conserve la connexion dans un cookie fonctionnel afin qu’un rechargement restaure cette vue ; la déconnexion le supprime. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire servent uniquement à vous répondre."
   },
   "nav": [
     {

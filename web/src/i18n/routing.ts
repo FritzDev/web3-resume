@@ -8,7 +8,7 @@ export const routing = defineRouting({
   locales: ["en", "fr"],
   defaultLocale: "en",
   localePrefix: "always",
-  // The kit's privacy note promises "No cookies, no tracking". Locale
+  // The kit's privacy note promises no analytics or tracking cookies. Locale
   // negotiation uses Accept-Language only.
   localeCookie: false,
 });

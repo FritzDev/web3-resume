@@ -104,7 +104,7 @@
     "okB": "Thanks! I’ll get back to you soon.",
     "another": "Send another message",
     "privH": "Privacy",
-    "priv": "No cookies, no tracking. Connecting a wallet only reads its public address, which is not stored. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you."
+    "priv": "No analytics or tracking cookies. Connecting a wallet reads its public address and stores the connection in a functional cookie so a reload restores this view; disconnecting deletes it. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you."
   },
   "nav": [
     {
