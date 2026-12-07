@@ -82,3 +82,5 @@ Mistakes worth not repeating, added by the agents (and reviewed in their PRs). O
 
 **L42 — A quoted word followed by more text is not one YAML scalar.** `run: "$RUNNER_TEMP/slither/bin/slither" .` reads as a quoted scalar with trailing content, so the workflow does not parse at all; no Solidity or web test sees it. Leave a `run:` command unquoted (or quote all of it including the arguments), and parse the workflow with a YAML parser (`ruby -ryaml -e 'YAML.load_file(".github/workflows/ci.yml")'`) before pushing.
 
+**L43 — Slither's `filter_paths` is an unanchored regex against absolute paths.** The review's suggested anchors (`^lib/`) would have matched nothing and silently turned the filter off, while the bare form also hid any `src/lib/` or `src/test/` file. Keep the project directory in each pattern (`contracts/lib/`) and prove filtering with a probe file under `src/lib/` and `src/test/` that must still be reported.
+

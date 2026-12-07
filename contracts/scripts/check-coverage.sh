@@ -16,11 +16,18 @@ awk -F: '
   !in_src { next }
   /^LF:/ { lines += $2 }
   /^LH:/ { lines_hit += $2 }
-  /^BRF:/ { branches += $2 }
+  /^BRF:/ { branches += $2; branch_records++ }
   /^BRH:/ { branches_hit += $2 }
   END {
     if (files == 0 || lines == 0) {
       print "coverage gate: the report has no measured src/ line" > "/dev/stderr"
+      exit 2
+    }
+    # No BRF record, or a zero count, means the branch bar would pass without
+    # a measurement behind it: the contract has branches, so this is a broken
+    # report, not a contract without branches.
+    if (branch_records == 0 || branches == 0) {
+      print "coverage gate: the report has no measured src/ branch" > "/dev/stderr"
       exit 2
     }
     printf "coverage gate: %d/%d lines and %d/%d branches in src/\n", \

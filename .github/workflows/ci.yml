@@ -230,7 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/slither"
-          "$RUNNER_TEMP/slither/bin/pip" install --disable-pip-version-check slither-analyzer==0.11.4
+          "$RUNNER_TEMP/slither/bin/pip" install --disable-pip-version-check -r requirements-slither.txt
 
       # slither.config.json pins the framework, the paths and the medium bar.
       - name: Analyze the contracts

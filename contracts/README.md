@@ -13,6 +13,7 @@ deployments/          one <chainId>.json per deployed contract
 schema/               the JSON Schema those files follow
 foundry.toml          pinned compiler, EVM version and chain configuration
 slither.config.json   static-analysis settings: foundry, src/ only, medium bar
+requirements-slither.txt Slither and its dependencies, pinned for CI
 .gas-snapshot         gas per test, checked in CI
 ```
 
@@ -76,12 +77,19 @@ pushing; CI runs the same commands.
   the tests that keep it at 100%.
 - **Static analysis.** Slither 0.11.4, failing at medium severity and above.
   Install it once into an ignored virtualenv:
-  `python3 -m venv .venv && .venv/bin/pip install slither-analyzer==0.11.4`.
-  `slither.config.json` pins the Foundry framework, leaves `lib/`, `test/` and
-  `script/` out of the report, and sets the bar. An accepted finding is
-  excluded one at a time, with its reason: `slither-disable-next-line
-  <detector> -- <why>` above the line, or its own entry in
-  `slither.config.json`. Never lower the bar for a whole file.
+  `python3 -m venv .venv && .venv/bin/pip install -r requirements-slither.txt`.
+  That file pins Slither and every package it pulls in, so the analysis runs
+  the same versions on every machine; after a deliberate upgrade, regenerate
+  it with `pip freeze` in a clean virtualenv.
+  `slither.config.json` pins the Foundry framework, sets the bar, and leaves
+  `lib/`, `test/` and `script/` out of the report. Slither matches those
+  patterns anywhere in the file's absolute path, so each carries the
+  `contracts/` prefix: a bare `lib/` would also drop a future `src/lib/`.
+  Accept one finding at a time, with its reason after `--`, on the line above
+  the flagged one: `// slither-disable-next-line <detector> -- <why>`.
+  `detectors_to_exclude` in `slither.config.json` silences a detector for the
+  whole project, so it is a last resort and the pull request must justify it;
+  never lower the bar for a whole file.
 - **Gas.** `.gas-snapshot` is committed and `forge snapshot --check` fails when
   any test's gas changes. Run `forge snapshot` and commit the file with the
   intended change, so the difference is visible in the pull request.
