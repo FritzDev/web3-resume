@@ -5,14 +5,15 @@ const STATE_KEY = "wagmi.store";
 
 /**
  * wagmi's cookie storage writes a cookie as soon as the config exists, even
- * while nobody is connected. The site promises no cookies for a visitor who
- * does not connect a wallet, so only persist a state that has a live connection.
- * The same cookie still carries a connection across reloads (and the server reads
- * it for the terminal personality).
+ * while nobody is connected. A plain visit must stay cookie-free (the e2e test
+ * asserts it), so only persist a state that has a live connection. The same
+ * cookie still carries a connection across reloads (and the server reads it for
+ * the terminal personality).
  *
  * Only the store is filtered: wagmi also keeps `recentConnectorId` and the
- * per-connector `disconnected` marker, which are plain strings. Dropping the
- * marker would let the next load reconnect a wallet the visitor disconnected.
+ * per-connector `disconnected` marker, which are plain strings, so a visitor
+ * who disconnects keeps those two preferences. Dropping the marker would let
+ * the next load reconnect a wallet the visitor disconnected.
  */
 function hasConnection(value: string): boolean {
   try {
