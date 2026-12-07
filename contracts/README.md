@@ -5,7 +5,7 @@ built, tested and deployed with Foundry, and it must run unchanged on every EVM
 chain the site lists.
 
 ```
-src/                  Solidity contracts (ProofOfVisit arrives in #19)
+src/                  Solidity contracts (ProofOfVisit, ERC-5192 interface)
 test/                 unit, fuzz, invariant and deployment checks
 script/               deployment and deployment-check scripts
 deployments/          one <chainId>.json per deployed contract

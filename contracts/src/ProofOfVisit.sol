@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {IERC4906} from "@openzeppelin/contracts/interfaces/IERC4906.sol";
+import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import {IERC5192} from "./IERC5192.sol";
+
+/// @title ProofOfVisit, the resume website's soulbound ERC-721.
+/// @notice A free, non-transferable token: one per wallet per chain, the same
+/// image and metadata for everyone, minted only by the site's relayer. The
+/// contract holds no chain-specific logic, so one build runs on every EVM
+/// chain the site lists.
+/// @dev Implements ERC-721, ERC-5192 (soulbound) and ERC-4906 (metadata
+/// refresh) on OpenZeppelin's contracts.
+contract ProofOfVisit is IERC5192, IERC4906, ERC721, AccessControl {
+    /// @notice The role that mints tokens, held by the site's relayer wallet.
+    bytes32 public constant MINTER_ROLE = keccak256("MINTER_ROLE");
+
+    /// @dev ERC-4906's interface ID, as fixed by that EIP. ERC-4906 declares
+    /// events only, so the interface ID computed from functions would be
+    /// 0x00000000; OpenZeppelin ships the same constant in ERC721URIStorage.
+    bytes4 private constant ERC4906_INTERFACE_ID = bytes4(0x49064906);
+
+    /// @dev The number of tokens ever minted. Token ids are sequential and
+    /// start at 1, so this is also the highest minted id.
+    uint256 private _totalMinted;
+
+    /// @dev The metadata URI shared by every token, set by the admin.
+    string private _tokenURI;
+
+    /// @dev The collection-level URI marketplaces ask for, set by the admin.
+    string private _contractURI;
+
+    /// @notice Emitted when the admin sets the metadata URI shared by every
+    /// token.
+    /// @param uri The new metadata URI.
+    event TokenURIUpdated(string uri);
+
+    /// @notice Emitted when the admin sets the collection-level URI.
+    /// @param uri The new collection URI.
+    event ContractURIUpdated(string uri);
+
+    /// @notice The constructor's admin is the zero address.
+    error ZeroAdmin();
+
+    /// @notice The constructor's minter, the relayer, is the zero address.
+    error ZeroMinter();
+
+    /// @notice `mint` was called with the zero address as its recipient.
+    error ZeroMintRecipient();
+
+    /// @notice The wallet already holds a token on this chain; one per wallet
+    /// per chain.
+    /// @param wallet The wallet that already holds a token.
+    error AlreadyClaimed(address wallet);
+
+    /// @notice A token that exists can never move: minting is the only
+    /// ownership change the contract allows.
+    /// @param from The token's current owner.
+    /// @param to The would-be recipient.
+    /// @param tokenId The token that was asked to move.
+    error TransferForbidden(address from, address to, uint256 tokenId);
+
+    /// @notice Approvals are disabled, so marketplaces list every token as
+    /// locked; `approve` and `setApprovalForAll` always revert.
+    error ApprovalForbidden();
+
+    /// @notice Deploys the contract with `admin` managing roles and `minter`
+    /// allowed to mint.
+    /// @param admin The address that receives `DEFAULT_ADMIN_ROLE`.
+    /// @param minter The address that receives `MINTER_ROLE`: the relayer.
+    constructor(address admin, address minter) ERC721("Proof of Visit", "POV") {
+        if (admin == address(0)) revert ZeroAdmin();
+        if (minter == address(0)) revert ZeroMinter();
+        _grantRole(DEFAULT_ADMIN_ROLE, admin);
+        _grantRole(MINTER_ROLE, minter);
+    }
+
+    /// @notice Mints `to` its token: one per wallet per chain, no supply
+    /// limit.
+    /// @dev Restricted to `MINTER_ROLE`. Uses `_mint`, never `_safeMint`, so
+    /// the recipient is not called back: smart wallets without an
+    /// `IERC721Receiver` implementation can claim.
+    /// @param to The visitor's wallet.
+    /// @return tokenId The minted token id, sequential from 1.
+    function mint(address to) external onlyRole(MINTER_ROLE) returns (uint256 tokenId) {
+        if (to == address(0)) revert ZeroMintRecipient();
+        if (balanceOf(to) != 0) revert AlreadyClaimed(to);
+        tokenId = ++_totalMinted;
+        // The recipient is deliberately not called back (see the NatSpec
+        // above); `_safeMint` would let a hostile contract revert the mint.
+        // forge-lint: disable-next-line(unsafe-oz-erc721-mint)
+        _mint(to, tokenId);
+        emit Locked(tokenId);
+    }
+
+    /// @notice The number of tokens ever minted.
+    /// @return The total, which is also the highest minted token id.
+    function totalMinted() external view returns (uint256) {
+        return _totalMinted;
+    }
+
+    /// @notice Every token is locked forever: `true` for any minted token.
+    /// @dev Reverts for a token that does not exist, as ERC-5192 requires.
+    /// @param tokenId The token to query.
+    /// @return Always `true` for a token that exists.
+    function locked(uint256 tokenId) external view returns (bool) {
+        _requireOwned(tokenId);
+        return true;
+    }
+
+    /// @notice The metadata URI, shared by every token and set by the admin.
+    /// @param tokenId Any minted token; the answer is the same for all of
+    /// them.
+    /// @return The metadata URI, "" until the admin sets one.
+    function tokenURI(uint256 tokenId) public view override returns (string memory) {
+        _requireOwned(tokenId);
+        return _tokenURI;
+    }
+
+    /// @notice Sets the metadata URI shared by every token.
+    /// @dev Emits `TokenURIUpdated` and the ERC-4906 `BatchMetadataUpdate`
+    /// spanning every possible id, so marketplaces refresh their cache.
+    /// @param uri The new metadata URI.
+    function setTokenURI(string calldata uri) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        _tokenURI = uri;
+        emit TokenURIUpdated(uri);
+        emit BatchMetadataUpdate(0, type(uint256).max);
+    }
+
+    /// @notice The collection-level URI marketplaces ask for.
+    /// @return The collection URI, "" until the admin sets one.
+    function contractURI() external view returns (string memory) {
+        return _contractURI;
+    }
+
+    /// @notice Sets the collection-level URI marketplaces ask for.
+    /// @param uri The new collection URI.
+    function setContractURI(string calldata uri) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        _contractURI = uri;
+        emit ContractURIUpdated(uri);
+    }
+
+    /// @notice Reports every interface the contract implements: ERC-721,
+    /// ERC-721 Metadata, ERC-5192, ERC-4906, AccessControl and ERC-165.
+    /// @param interfaceId The interface id to check.
+    /// @return Whether the contract implements the interface.
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721, AccessControl, IERC165) returns (bool) {
+        return interfaceId == type(IERC5192).interfaceId || interfaceId == ERC4906_INTERFACE_ID
+            || super.supportsInterface(interfaceId);
+    }
+
+    /// @notice Approvals are disabled so marketplaces show every token as
+    /// locked (ERC-5192); this always reverts.
+    function approve(address, uint256) public pure override(ERC721, IERC721) {
+        revert ApprovalForbidden();
+    }
+
+    /// @notice Approvals are disabled so marketplaces show every token as
+    /// locked (ERC-5192); this always reverts.
+    function setApprovalForAll(address, bool) public pure override(ERC721, IERC721) {
+        revert ApprovalForbidden();
+    }
+
+    /// @dev The only ownership change this contract allows is a mint: a token
+    /// that already exists can never move, in either direction (transfer or
+    /// burn). The zero address never reaches `_update` either, because
+    /// `_mint` and every external ERC-721 entry reject it first.
+    /// @param to The recipient: zero only for a burn.
+    /// @param tokenId The token being updated.
+    /// @param auth The caller to authorize, zero while minting.
+    /// @return The token's previous owner, always zero here.
+    function _update(address to, uint256 tokenId, address auth) internal virtual override returns (address) {
+        address from = _ownerOf(tokenId);
+        if (from != address(0)) revert TransferForbidden(from, to, tokenId);
+        return super._update(to, tokenId, auth);
+    }
+}
