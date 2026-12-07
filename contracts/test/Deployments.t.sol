@@ -57,6 +57,16 @@ contract DeploymentsTest is Test {
         _cleanup(dir);
     }
 
+    function test_parseAcceptsEscapedKey() public {
+        string memory dir = _freshDir("escaped-key");
+        string memory path = string.concat(dir, "/31337.json");
+        vm.writeFile(path, _mutate(_validJson(31337, ""), '"chainId":', '"cha\\u0069nId":'));
+
+        assertEq(Deployments.parseFile(vm, path).chainId, 31337);
+
+        _cleanup(dir);
+    }
+
     function test_malformedFileInDeploymentsMakesTheCheckFail() public {
         string memory dir = _freshDir("malformed");
         string memory path = string.concat(dir, "/999999.json");
@@ -190,6 +200,15 @@ contract DeploymentsTest is Test {
             ),
             "tokenUri must start with ipfs://, https:// or ar://"
         );
+    }
+
+    function test_rejectsDuplicateKeys() public {
+        _group = "duplicates";
+        string memory valid = _validJson(31337, "");
+
+        _expectInvalid(_validJson(31337, ',"chainId":31337'), "duplicate key: chainId");
+        _expectInvalid(_mutate(valid, '"name":"Test Chain"', '"name":"Test Chain","name":123'), "duplicate key: name");
+        _expectInvalid(_mutate(valid, '"name":"Ether"', '"name":"Ether","name":"Ether"'), "duplicate key: name");
     }
 
     function test_rejectsBadOptionalFields() public {

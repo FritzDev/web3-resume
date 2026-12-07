@@ -55,6 +55,7 @@ library Deployments {
         (string memory expectedCompiler, string memory expectedEvm) = _versions(vm);
         uint256 fileChainId = _chainIdFromPath(vm, path);
         string memory json = vm.readFile(path);
+        _rejectDuplicateKeys(path, json);
 
         _requireKey(vm, path, json, "chainId");
         _requireKey(vm, path, json, "name");
@@ -177,6 +178,59 @@ library Deployments {
         path[1] = inner;
     }
 
+    /// @dev Foundry's serde parser keeps the last of two identical keys while a
+    /// scanner finds the first, so a duplicate key could pass the type checks
+    /// and still carry a different value. Reject duplicates outright.
+    function _rejectDuplicateKeys(string memory file, string memory json) private pure {
+        _checkDuplicates(file, bytes(json), _skipWhitespace(bytes(json), 0));
+    }
+
+    function _checkDuplicates(string memory file, bytes memory raw, uint256 pos) private pure {
+        pos = _skipWhitespace(raw, pos);
+        if (pos >= raw.length) return;
+        if (raw[pos] == 0x7b) {
+            uint256 objectStart = pos;
+            pos = _skipWhitespace(raw, pos + 1);
+            while (pos < raw.length && raw[pos] != 0x7d) {
+                if (raw[pos] != 0x22) return;
+                (string memory key, uint256 afterKey) = _readString(raw, pos);
+                if (_keyCount(raw, objectStart, key) > 1) {
+                    revert InvalidDeployment(file, string.concat("duplicate key: ", key));
+                }
+                pos = _skipWhitespace(raw, afterKey);
+                if (pos >= raw.length || raw[pos] != 0x3a) return;
+                uint256 valueStart = _skipWhitespace(raw, pos + 1);
+                _checkDuplicates(file, raw, valueStart);
+                pos = _skipWhitespace(raw, _skipValue(raw, valueStart));
+                if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+            }
+        } else if (raw[pos] == 0x5b) {
+            pos = _skipWhitespace(raw, pos + 1);
+            while (pos < raw.length && raw[pos] != 0x5d) {
+                _checkDuplicates(file, raw, pos);
+                pos = _skipWhitespace(raw, _skipValue(raw, pos));
+                if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+            }
+        }
+    }
+
+    function _keyCount(bytes memory raw, uint256 objectStart, string memory wanted)
+        private
+        pure
+        returns (uint256 count)
+    {
+        uint256 pos = _skipWhitespace(raw, objectStart + 1);
+        while (pos < raw.length && raw[pos] != 0x7d) {
+            if (raw[pos] != 0x22) return count;
+            (string memory key, uint256 afterKey) = _readString(raw, pos);
+            if (_equal(key, wanted)) count++;
+            pos = _skipWhitespace(raw, afterKey);
+            if (pos >= raw.length || raw[pos] != 0x3a) return count;
+            pos = _skipWhitespace(raw, _skipValue(raw, _skipWhitespace(raw, pos + 1)));
+            if (pos < raw.length && raw[pos] == 0x2c) pos = _skipWhitespace(raw, pos + 1);
+        }
+    }
+
     /// @dev Index of the first byte of the value at `path`, or `type(uint256).max`.
     function _valueStart(string memory json, string[] memory path) private pure returns (uint256) {
         bytes memory raw = bytes(json);
@@ -207,22 +261,73 @@ library Deployments {
 
     function _readString(bytes memory raw, uint256 pos) private pure returns (string memory value, uint256 next) {
         uint256 start = pos + 1;
-        uint256 i = start;
-        while (i < raw.length) {
-            if (raw[i] == 0x5c) {
-                i += 2; // backslash: skip the escaped byte
+        uint256 end = start;
+        while (end < raw.length) {
+            if (raw[end] == 0x5c) {
+                end += 2; // backslash: skip the escaped byte
                 continue;
             }
-            if (raw[i] == 0x22) {
-                bytes memory text = new bytes(i - start);
-                for (uint256 j = 0; j < text.length; j++) {
-                    text[j] = raw[start + j];
-                }
-                return (string(text), i + 1);
+            if (raw[end] == 0x22) break;
+            end++;
+        }
+
+        // Decode the escapes so a key spelled `"cha\u0069nId"` matches `chainId`.
+        bytes memory decoded = new bytes(end - start);
+        uint256 length = 0;
+        uint256 i = start;
+        while (i < end) {
+            if (raw[i] != 0x5c) {
+                decoded[length++] = raw[i++];
+                continue;
             }
             i++;
+            if (i >= end) break;
+            if (raw[i] == 0x75) {
+                uint256 code = _hex4(raw, i + 1);
+                i += 5;
+                if (code < 0x80) {
+                    decoded[length++] = bytes1(uint8(code));
+                } else if (code < 0x800) {
+                    decoded[length++] = bytes1(uint8(0xc0 | (code >> 6)));
+                    decoded[length++] = bytes1(uint8(0x80 | (code & 0x3f)));
+                } else {
+                    decoded[length++] = bytes1(uint8(0xe0 | (code >> 12)));
+                    decoded[length++] = bytes1(uint8(0x80 | ((code >> 6) & 0x3f)));
+                    decoded[length++] = bytes1(uint8(0x80 | (code & 0x3f)));
+                }
+                continue;
+            }
+            decoded[length++] = _unescape(raw[i++]);
         }
-        return ("", raw.length);
+
+        bytes memory text = new bytes(length);
+        for (uint256 j = 0; j < length; j++) {
+            text[j] = decoded[j];
+        }
+        return (string(text), end < raw.length ? end + 1 : raw.length);
+    }
+
+    function _unescape(bytes1 escape) private pure returns (bytes1) {
+        if (escape == 0x6e) return 0x0a; // n
+        if (escape == 0x74) return 0x09; // t
+        if (escape == 0x72) return 0x0d; // r
+        if (escape == 0x62) return 0x08; // b
+        if (escape == 0x66) return 0x0c; // f
+        return escape; // \" \\ \/ and any other escape keep their character
+    }
+
+    function _hex4(bytes memory raw, uint256 pos) private pure returns (uint256 value) {
+        for (uint256 i = 0; i < 4; i++) {
+            if (pos + i >= raw.length) return 0;
+            value = value * 16 + _hexValue(raw[pos + i]);
+        }
+    }
+
+    function _hexValue(bytes1 char) private pure returns (uint256) {
+        if (char >= 0x30 && char <= 0x39) return uint8(char) - 0x30;
+        if (char >= 0x61 && char <= 0x66) return uint8(char) - 0x57;
+        if (char >= 0x41 && char <= 0x46) return uint8(char) - 0x37;
+        return 0;
     }
 
     function _skipValue(bytes memory raw, uint256 pos) private pure returns (uint256) {
