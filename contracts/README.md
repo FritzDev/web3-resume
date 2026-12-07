@@ -298,16 +298,21 @@ Configuration only; no contract code changes.
    chain needs a new one.
 3. Run the EVM re-check above. If the chain cannot run Prague, nothing ships
    until every chain moves to the lower version and all are redeployed.
-4. Deploy as described under [Deploying](#deploying): the script validates
+4. Commit the configuration — the `.env.example` names, the `foundry.toml`
+   alias and `[etherscan]` entry — before deploying: the deploy command
+   refuses an uncommitted `foundry.toml` with `DirtyWorkingTree`, because
+   the record's `gitCommit` must name the exact source of the deployed
+   bytecode.
+5. Deploy as described under [Deploying](#deploying): the script validates
    its inputs, broadcasts the deployment and the `setTokenURI` call, and the
    rerun writes the record. No address, block or transaction is copied by
    hand.
-5. Commit `deployments/<chainId>.json` with the deployment notes, and run
+6. Commit `deployments/<chainId>.json` with the deployment notes, and run
    the deployment check.
-6. Add the chain id to `NEXT_PUBLIC_POV_CHAIN_IDS` (comma-separated, order is
+7. Add the chain id to `NEXT_PUBLIC_POV_CHAIN_IDS` (comma-separated, order is
    the order the site offers) and set its `RPC_URL_<chainId>` where the site
    runs too.
-7. Confirm the source is verified on the chain's explorer.
+8. Confirm the source is verified on the chain's explorer.
 
 ## Secrets
 
