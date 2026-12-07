@@ -98,6 +98,26 @@ contract ProofOfVisitHandler is Test {
         return actors[seed % actors.length];
     }
 
+    /// @dev One of the accounts that hold `MINTER_ROLE` right now, drawn
+    /// by `seed`; any actor when nobody holds the role (it was renounced).
+    /// Read from the contract, not the ghost mirror, so the bias follows
+    /// the roles the fuzzer actually granted and revoked.
+    function _minterHolder(uint256 seed) internal view returns (address) {
+        uint256 holders;
+        for (uint256 i = 0; i < actors.length; i++) {
+            if (pov.hasRole(minterRole, actors[i])) holders++;
+        }
+        if (holders == 0) return _anyone(seed);
+        uint256 pick = seed % holders;
+        uint256 seen;
+        for (uint256 i = 0; i < actors.length; i++) {
+            if (!pov.hasRole(minterRole, actors[i])) continue;
+            if (seen == pick) return actors[i];
+            seen++;
+        }
+        return _anyone(seed); // unreachable: pick < holders
+    }
+
     /// @dev One of the two mirrored roles, or the unknown one.
     function _role(uint256 seed) internal view returns (bytes32) {
         if (seed % 3 == 0) return minterRole;
@@ -110,7 +130,11 @@ contract ProofOfVisitHandler is Test {
     // ------------------------------------------------------------------
 
     function mint(uint256 callerSeed, uint256 toSeed) external {
-        address caller = _anyone(callerSeed);
+        // Three mints in four come from an account that holds MINTER_ROLE
+        // right now, so a run mints many tokens and the multi-token
+        // invariants have real depth; the fourth still tries any caller,
+        // which keeps the unauthorized-mint path explored.
+        address caller = (callerSeed % 4 == 0) ? _anyone(callerSeed) : _minterHolder(callerSeed);
         // The zero recipient is worth trying now and then; it can never
         // claim, and the ghosts only count mints that did happen.
         address to = (toSeed % 11 == 0) ? address(0) : _anyone(toSeed);
@@ -138,6 +162,18 @@ contract ProofOfVisitHandler is Test {
         address to = (toSeed % 11 == 0) ? address(0) : _anyone(toSeed);
         // Up to and one past the highest minted id, so the boundary is hit.
         uint256 tokenId = idSeed % (ghostTotalMinted + 2);
+
+        // When the drawn id is a token that exists, make it the real owner
+        // the transfer is drawn from, and let the owner be the caller half
+        // the time: an owner-initiated transfer of an existing token is the
+        // one shape the soulbound guard in `_update` exists to stop, so it
+        // must dominate what the invariant sees instead of being a
+        // 1-in-289 coincidence. The other half keeps the drawn caller,
+        // which also explores the operator and wrong-caller paths.
+        if (tokenId != 0 && tokenId <= ghostTotalMinted) {
+            from = pov.ownerOf(tokenId);
+            if (callerSeed % 2 == 0) caller = from;
+        }
 
         vm.startPrank(caller);
         try pov.transferFrom(from, to, tokenId) {

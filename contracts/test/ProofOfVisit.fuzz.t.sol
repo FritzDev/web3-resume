@@ -47,7 +47,7 @@ contract ProofOfVisitFuzzTest is Test {
     // Constructor
     // ------------------------------------------------------------------
 
-    function testFuzz_constructorAcceptsAnyPairOfDistinctNonZeroAddresses(address adminArg, address minterArg) public {
+    function testFuzz_constructorAcceptsAnyPairOfNonZeroAddresses(address adminArg, address minterArg) public {
         vm.assume(adminArg != address(0));
         vm.assume(minterArg != address(0));
 
