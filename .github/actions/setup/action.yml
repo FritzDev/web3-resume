@@ -1,0 +1,21 @@
+name: Set up the workspace
+description: Install pnpm, Node.js from .nvmrc and the dependencies, reusing the pnpm store cache.
+
+# Every job starts with `actions/checkout` (a local action cannot check out the
+# repository it lives in), then this action, so the toolchain is written once.
+
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: Set up Node.js and the pnpm store cache
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
