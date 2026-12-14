@@ -25,6 +25,16 @@ contract ProofOfVisitForkTest is Test {
     address private constant _SIGNER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
     string private constant _URI = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
+    /// @dev How far behind the chain's tip a fork sits. The public
+    /// endpoints are load-balanced: the node that answers `latest` can be
+    /// a block or two ahead of the node that answers a state read pinned
+    /// to that block's hash, which fails the test with "header for hash
+    /// not found" — a CI failure whose rerun passed, so the race is real.
+    /// A block this settled is one every node behind the endpoint already
+    /// has, and the fork is still the chain's real state, only seconds
+    /// older.
+    uint256 private constant _SETTLED_BLOCKS = 10;
+
     function test_theDeployScriptRunsOnEveryConfiguredChain() public {
         string memory configured = vm.envOr("NEXT_PUBLIC_POV_CHAIN_IDS", string(""));
         if (bytes(configured).length == 0) {
@@ -51,12 +61,20 @@ contract ProofOfVisitForkTest is Test {
 
     /// @dev One chain's whole claim path, on a fork of its real state.
     function _testTheChain(uint256 chainId, string memory rpc) internal {
-        // Fork the chain at its latest block and prove the endpoint really
-        // serves that chain before anything is deployed on it.
+        // Fork the chain and prove the endpoint really serves that chain
+        // before anything is deployed on it.
         vm.createSelectFork(rpc);
         // `vm.getChainId()` rather than `block.chainid`: forge-lint's
         // environment-read-across-mutation warning.
         assertEq(vm.getChainId(), chainId, "the RPC serves another chain than RPC_URL_<chainId> names");
+
+        // Re-fork behind the tip, on a block every node behind the public
+        // endpoint already has (see `_SETTLED_BLOCKS`): reads pinned to
+        // the very latest block's hash can hit a node that has not
+        // imported it yet. `vm.getBlockNumber()`, not `block.number`:
+        // forge-lint's environment-read-across-mutation warning, the same
+        // rule `vm.getChainId()` above works around.
+        vm.createSelectFork(rpc, vm.getBlockNumber() - _SETTLED_BLOCKS);
 
         // The broadcast sender needs a balance on the fork; the local chain
         // funds it, a real one does not.

@@ -113,6 +113,11 @@ contract ProofOfVisit is IERC5192, IERC4906, ERC721, AccessControl {
     /// can claim.
     /// @param to The visitor's wallet.
     /// @return tokenId The minted token id, sequential from 1.
+    // The UTC-day rollover is chain time by design, not elapsed-time logic
+    // a validator could game: the minutes of drift a validator can add
+    // cannot move a per-day cap. Accepted for the whole function because
+    // Slither reports the finding against `mint` itself.
+    // slither-disable-next-line timestamp -- the UTC-day rollover is chain time on purpose; validator drift cannot move a per-day cap
     function mint(address to) external onlyRole(MINTER_ROLE) returns (uint256 tokenId) {
         if (to == address(0)) revert ZeroMintRecipient();
         if (balanceOf(to) != 0) revert AlreadyClaimed(to);
@@ -154,10 +159,13 @@ contract ProofOfVisit is IERC5192, IERC4906, ERC721, AccessControl {
     /// @notice The mints of the UTC day in progress on the chain, the count
     /// the cap is enforced against.
     /// @return The day's minted count; a day no token was minted in reads 0.
+    // Reads the same chain-time day `mint` counts on, so the answer matches
+    // the rule the cap is enforced with; the same chain-time acceptance as
+    // in `mint` applies, and the strict day-number match is the predicate
+    // itself (is it the UTC day the counter belongs to), not elapsed-time
+    // logic. Slither reports both findings against `mintsToday` itself.
+    // slither-disable-next-line incorrect-equality,timestamp -- the strict day-number match is the predicate itself; chain-time drift is accepted as in mint
     function mintsToday() external view returns (uint256) {
-        // Reads the same chain-time day `mint` counts on, so the answer
-        // matches the rule the cap is enforced with; the same drift note as
-        // in `mint` applies.
         // forge-lint: disable-next-line(block-timestamp)
         return block.timestamp / 1 days == _currentDay ? _dayMinted : 0;
     }
