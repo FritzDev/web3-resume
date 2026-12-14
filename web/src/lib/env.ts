@@ -23,9 +23,28 @@ const RPC_URL_KEY_PATTERN = /^RPC_URL_([0-9]+)$/;
  * cannot be corrected afterwards, so anything else (file:, javascript:, ...)
  * is refused. Requiring `://` rejects forms such as `https:example.com`.
  */
-const TOKEN_URI_PROTOCOL_PATTERN = /^(ipfs|https|ar)$/;
-const TOKEN_URI_PREFIX_PATTERN = /^(ipfs|https|ar):\/\//i;
-const TOKEN_URI_MESSAGE = "must be an ipfs://, https:// or ar:// URL";
+const TOKEN_URI_PREFIXES = ["ipfs://", "https://", "ar://"] as const;
+const TOKEN_URI_MESSAGE =
+  "must start with ipfs://, https:// or ar:// and contain no whitespace, quotes, backslashes or control characters";
+
+/**
+ * Mirrors `Deployments.isTokenUri` and `ScriptInputs._requireJsonSafe` in
+ * `contracts/script/`: a case-sensitive scheme with a non-empty rest, no
+ * whitespace (0x20, 0x09, 0x0a, 0x0d), and nothing that would break the
+ * deployment file's JSON. Keeping the rules identical means the site's env
+ * check rejects what the deploy script would refuse.
+ */
+function isTokenUri(value: string): boolean {
+  const prefix = TOKEN_URI_PREFIXES.find((candidate) => value.startsWith(candidate));
+  if (prefix === undefined || value.length <= prefix.length) return false;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (char === " " || char === '"' || char === "\\" || code < 0x20) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** Treat an empty or whitespace-only value as "not set". */
 function unsetIfEmpty(value: unknown): unknown {
@@ -53,10 +72,7 @@ const optionalSiteUrl = z.preprocess(
 );
 const optionalTokenUri = z.preprocess(
   unsetIfEmpty,
-  z
-    .url({ protocol: TOKEN_URI_PROTOCOL_PATTERN, error: TOKEN_URI_MESSAGE })
-    .refine((value) => TOKEN_URI_PREFIX_PATTERN.test(value), TOKEN_URI_MESSAGE)
-    .optional(),
+  z.string().refine(isTokenUri, TOKEN_URI_MESSAGE).optional(),
 );
 /**
  * The chain name the deploy script writes to `deployments/<chainId>.json`.
