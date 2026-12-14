@@ -198,14 +198,22 @@ for file in script/Deploy.s.sol script/ScriptInputs.sol script/Deployments.sol; 
 done
 ```
 
-Then copy each mutant over the `script/<file>.sol` it came from, run
-`forge test`, restore the original, and close every survivor with a test or
-a justification. If Gambit's own compile pass stalls on a script mutant, add
-`--skip_validate`: the `forge test` run compiles the mutant anyway, and one
-that does not compile fails and counts as killed. The December 2026 run
-generated 1,467 script mutants (677 in `Deploy.s.sol`, 107 in
-`ScriptInputs.sol` and 683 in `Deployments.sol`); its survivors and their
-reasons are in the pull request that reported the run.
+`--solc_optimize` matches `optimizer = true` in `foundry.toml`. Then
+`scripts/run-mutants.sh <gambit-outdir> <source-file>` copies each mutant over
+the source, runs `forge test`, restores the source, and lists the survivors:
+
+```console
+for file in script/Deploy.s.sol script/ScriptInputs.sol script/Deployments.sol; do
+  ./scripts/run-mutants.sh "gambit-$(basename "$file" .sol)" "$file"
+done
+```
+
+Close every survivor with a test or a justification. If Gambit's own compile
+pass stalls on a script mutant, add `--skip_validate`: the `forge test` run
+compiles the mutant anyway, and one that does not compile fails and counts as
+killed. The December 2026 run generated 1,467 script mutants (677 in
+`Deploy.s.sol`, 107 in `ScriptInputs.sol` and 683 in `Deployments.sol`); its
+survivors and their reasons are in the pull request that reported the run.
 
 ## Compiler and EVM version
 

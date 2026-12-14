@@ -684,7 +684,14 @@ contract DeploymentsTest is Test {
         string memory path = string.concat(dir, "/31337.json");
         vm.writeFile(path, _mutate(_validJson(31337, ""), '"decimals":18', '"decimals":-1'));
 
-        vm.expectRevert();
+        // The refusal is Foundry's `CheatcodeError(string)` from parseJsonUint;
+        // pin its exact message so an unrelated revert cannot pass this test.
+        vm.expectRevert(
+            abi.encodeWithSignature(
+                "CheatcodeError(string)",
+                'vm.parseJsonUint: failed parsing "-1" as type `uint256`: parser error:\n-1\n^\nexpected at least one digit'
+            )
+        );
         this.parse(path);
 
         _cleanup(dir);
