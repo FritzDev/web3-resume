@@ -102,10 +102,14 @@ pushing; CI runs the same commands.
   invariant tests run random inputs, so their gas follows the seed; and the
   fork tests follow the remote chain. Fuzz and invariant tests are matched by
   their `testFuzz`/`invariant` function prefix rather than by contract name,
-  so a fuzz test added to a unit-test contract is still left out. Fuzz and
-  invariant gas is therefore not tracked in `.gas-snapshot`: read it per run
-  with `forge test --gas-report --match-contract ProofOfVisitFuzzTest` or
-  `--match-contract ProofOfVisitInvariantTest`.
+  so a fuzz test added to a unit-test contract is still left out. Any test
+  that takes parameters must therefore be named `testFuzz_...` (Foundry
+  fuzzes every parameterised `test*` function, whatever its name) and an
+  invariant `invariant_...`; CI fails on a parameterised `test*` function
+  without the `testFuzz_` prefix. Fuzz and invariant gas is therefore not
+  tracked in `.gas-snapshot`: read it per run with `forge test --gas-report
+  --match-contract ProofOfVisitFuzzTest` or `--match-contract
+  ProofOfVisitInvariantTest`.
 - **Size.** `forge build --sizes` fails when a runtime contract exceeds the
   24 KB EIP-170 limit.
 
