@@ -171,7 +171,7 @@ over the contract with the pinned compiler and remappings:
 
 ```console
 gambit mutate --filename src/ProofOfVisit.sol --outdir <outdir> \
-  --solc_evm_version prague \
+  --solc_evm_version prague --solc_optimize \
   --solc_remappings "forge-std/=lib/forge-std/src/" \
                    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
 ```
@@ -185,6 +185,35 @@ the pull request that reports the run. This is not a CI gate: it runs once
 per contract change of note (the run before the first deployment is in
 #37's pull request); the current contract yields 22 mutants and a full
 kill run takes a few minutes.
+
+The deployment and operation scripts have their own campaign, with the same
+compiler, EVM version, optimizer and remappings. Run it once per script file:
+
+```console
+for file in script/Deploy.s.sol script/ScriptInputs.sol script/Deployments.sol; do
+  gambit mutate --filename "$file" --outdir "gambit-$(basename "$file" .sol)" \
+    --solc_evm_version prague --solc_optimize \
+    --solc_remappings "forge-std/=lib/forge-std/src/" \
+                     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
+done
+```
+
+`--solc_optimize` matches `optimizer = true` in `foundry.toml`. Then
+`scripts/run-mutants.sh <gambit-outdir> <source-file>` copies each mutant over
+the source, runs `forge test`, restores the source, and lists the survivors:
+
+```console
+for file in script/Deploy.s.sol script/ScriptInputs.sol script/Deployments.sol; do
+  ./scripts/run-mutants.sh "gambit-$(basename "$file" .sol)" "$file"
+done
+```
+
+Close every survivor with a test or a justification. If Gambit's own compile
+pass stalls on a script mutant, add `--skip_validate`: the `forge test` run
+compiles the mutant anyway, and one that does not compile fails and counts as
+killed. The December 2026 run generated 1,467 script mutants (677 in
+`Deploy.s.sol`, 107 in `ScriptInputs.sol` and 683 in `Deployments.sol`); its
+survivors and their reasons are in the pull request that reported the run.
 
 ## Compiler and EVM version
 

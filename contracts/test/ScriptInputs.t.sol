@@ -142,6 +142,20 @@ contract ScriptInputsTest is Test {
     function test_anAdminWhoIsAlsoTheMinterIsRefused() public {
         vm.expectRevert(ScriptInputs.AdminIsMinter.selector);
         this.requireAdminIsNotMinter(address(1), address(1));
+        // Different addresses are the normal case and must pass.
+        this.requireAdminIsNotMinter(address(1), address(2));
+    }
+
+    function test_checkOnlyRefusesAFalseCondition() public {
+        this.check(true, "this holds");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.OperationCheckFailed.selector, "this does not hold"));
+        this.check(false, "this does not hold");
+    }
+
+    function test_startsWithHandlesAShortValue() public pure {
+        assertFalse(ScriptInputs.startsWith("ab", "abc"), "a short value cannot start with a longer prefix");
+        assertTrue(ScriptInputs.startsWith("abc", "abc"));
+        assertFalse(ScriptInputs.startsWith("abd", "abc"));
     }
 
     function test_theGitCommitIsTrimmedAndValidated() public pure {
@@ -171,9 +185,14 @@ contract ScriptInputsTest is Test {
     }
 
     function test_aNonHexGitCommitIsRefused() public {
-        bytes memory bad = bytes("g11ce0000000000000000000000000000000001\n");
+        // A full 40-character input with one non-hex character: a shorter one
+        // is refused for its length and never reaches the character check.
+        bytes memory bad = bytes("g000000000000000000000000000000000000000\n");
         vm.expectRevert(abi.encodeWithSelector(ScriptInputs.InvalidGitCommit.selector, bad));
         this.commitFrom(bad);
+        bytes memory upper = bytes("A000000000000000000000000000000000000000\n");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.InvalidGitCommit.selector, upper));
+        this.commitFrom(upper);
     }
 
     function test_theTokenUriRuleMatchesTheDeploymentCheck() public pure {
@@ -181,6 +200,7 @@ contract ScriptInputsTest is Test {
         // is, so a URI the deploy script sets is one the check accepts.
         assertTrue(Deployments.isTokenUri(_URI));
         assertFalse(Deployments.isTokenUri("ipfs://"));
+        assertFalse(Deployments.isTokenUri("ip"));
     }
 
     function test_aCleanStatusOutputPassesAndADirtyOneIsRefused() public {
@@ -193,6 +213,23 @@ contract ScriptInputsTest is Test {
         bytes memory dirty = bytes(" M src/ProofOfVisit.sol\n?? lib/forge-std\n");
         vm.expectRevert(abi.encodeWithSelector(ScriptInputs.DirtyWorkingTree.selector, dirty));
         this.cleanTreeFrom(dirty);
+    }
+
+    function test_theFfiReadsRefuseWhenFfiIsDisabled() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ScriptInputs.GitCommitUnavailable.selector,
+                "FFI is disabled: run forge script with --ffi so the script can read the git commit"
+            )
+        );
+        this.gitCommit();
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ScriptInputs.GitCommitUnavailable.selector,
+                "FFI is disabled: run forge script with --ffi so the script can check the working tree"
+            )
+        );
+        this.requireCleanTree();
     }
 
     // ------------------------------------------------------------------
@@ -229,5 +266,17 @@ contract ScriptInputsTest is Test {
 
     function cleanTreeFrom(bytes memory output) external pure {
         ScriptInputs.requireCleanTreeFrom(output);
+    }
+
+    function gitCommit() external returns (string memory) {
+        return ScriptInputs.gitCommit(vm);
+    }
+
+    function requireCleanTree() external {
+        ScriptInputs.requireCleanTree(vm);
+    }
+
+    function check(bool ok, string memory what) external pure {
+        ScriptInputs.check(ok, what);
     }
 }
