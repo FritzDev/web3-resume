@@ -186,6 +186,38 @@ describe("parseEnv", () => {
     expectRejection({ POV_TOKEN_URI: INVALID_VALUE }, "POV_TOKEN_URI");
   });
 
+  it("accepts and rejects the same token URIs as the Solidity token-URI test", () => {
+    // Mirrors contracts/test/ScriptInputs.t.sol and Deployments.isTokenUri,
+    // plus the JSON-safety rule of ScriptInputs._requireJsonSafe.
+    const accepted = [
+      "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+      "https://example.com/metadata.json",
+      "ar://lNn0SqQItW8Ttz8jGQ9GbnT2qfz0QkAJJlWtS31cJzg",
+    ];
+    for (const uri of accepted) {
+      expect(parseEnv({ POV_TOKEN_URI: uri }).POV_TOKEN_URI).toBe(uri);
+    }
+
+    const rejected = [
+      "ipfs://",
+      "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+      "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi space",
+      'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"',
+      "ipfs://bafy\\beig",
+      "ipfs://bafy\nbeig",
+      "IPFS://x",
+      "HTTPS://example.test/token.json",
+      "Ar://abc123",
+      " ipfs://bafybeigdyrzt",
+      "ipfs://bafybeigdyrzt ",
+      "\tipfs://bafybeigdyrzt",
+    ];
+    for (const uri of rejected) {
+      const error = expectRejection({ POV_TOKEN_URI: uri }, "POV_TOKEN_URI");
+      expect(error.message).not.toContain(uri);
+    }
+  });
+
   it("accepts only true or unset for POV_FORCE_REDEPLOY, like the deploy script", () => {
     expect(parseEnv({ POV_FORCE_REDEPLOY: "true" }).POV_FORCE_REDEPLOY).toBe("true");
     expect(parseEnv({ POV_FORCE_REDEPLOY: "" }).POV_FORCE_REDEPLOY).toBeUndefined();
