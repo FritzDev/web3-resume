@@ -243,12 +243,14 @@ describe("parseEnv", () => {
     expect(parseEnv({ POV_DAILY_CAP: "0" }).POV_DAILY_CAP).toBe("0");
     expect(parseEnv({ POV_DAILY_CAP: "" }).POV_DAILY_CAP).toBeUndefined();
     // ScriptInputs.dailyCap reads a plain decimal only, so anything else
-    // would be silently unusable by the script that needs it. Whitespace is
-    // trimmed away first, like every other variable.
+    // would be silently unusable by the script that needs it. The value
+    // is kept verbatim, like `POV_TOKEN_URI`: the script reverts on any
+    // whitespace, so `" 100 "` fails here too instead of being trimmed
+    // into a value the script would refuse.
     expectRejection({ POV_DAILY_CAP: "-1" }, "POV_DAILY_CAP");
     expectRejection({ POV_DAILY_CAP: "1e3" }, "POV_DAILY_CAP");
     expectRejection({ POV_DAILY_CAP: "0x10" }, "POV_DAILY_CAP");
-    expect(parseEnv({ POV_DAILY_CAP: " 100 " }).POV_DAILY_CAP).toBe("100");
+    expectRejection({ POV_DAILY_CAP: " 100 " }, "POV_DAILY_CAP");
     expectRejection(
       {
         POV_DAILY_CAP:

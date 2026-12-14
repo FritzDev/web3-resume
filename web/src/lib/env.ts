@@ -119,14 +119,16 @@ const optionalChainName = z.preprocess(
  */
 const optionalForceRedeploy = z.preprocess(unsetIfEmpty, z.literal("true").optional());
 
+const UINT256_MAX = 2n ** 256n - 1n;
 /**
  * The day's mint cap the SetDailyCap script writes on-chain, read on its own
  * like the other Foundry inputs: `ScriptInputs.dailyCap` accepts a plain
  * decimal number only (0 pauses minting), so nothing else is accepted here.
+ * The value is kept verbatim, like `POV_TOKEN_URI`: the script reads the raw
+ * variable and reverts on any whitespace, so `" 100 "` must fail here too.
  */
-const UINT256_MAX = 2n ** 256n - 1n;
 const optionalDailyCap = z.preprocess(
-  unsetIfEmpty,
+  unsetIfBlank,
   z
     .string()
     .regex(/^[0-9]+$/, "must be a plain decimal number")

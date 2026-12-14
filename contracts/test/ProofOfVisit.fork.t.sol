@@ -73,8 +73,11 @@ contract ProofOfVisitForkTest is Test {
         // the very latest block's hash can hit a node that has not
         // imported it yet. `vm.getBlockNumber()`, not `block.number`:
         // forge-lint's environment-read-across-mutation warning, the same
-        // rule `vm.getChainId()` above works around.
-        vm.createSelectFork(rpc, vm.getBlockNumber() - _SETTLED_BLOCKS);
+        // rule `vm.getChainId()` above works around. A chain younger than
+        // the settling depth (a fresh local Anvil node has no settled
+        // block to fork at) keeps its tip: the subtraction would underflow.
+        uint256 tip = vm.getBlockNumber();
+        vm.createSelectFork(rpc, tip >= _SETTLED_BLOCKS ? tip - _SETTLED_BLOCKS : tip);
 
         // The broadcast sender needs a balance on the fork; the local chain
         // funds it, a real one does not.
