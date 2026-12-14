@@ -25,6 +25,17 @@ fs_permissions = [
   { access = "read", path = "./foundry.toml" },
 ]
 
+# Fuzz runs, pinned: Foundry's own default is 256, so a toolchain upgrade
+# could otherwise lower the bar the suite is held to without a line changing
+# here. 1024 is four times that and costs about a third of a second for the
+# whole fuzz suite; `forge coverage` runs them too. A local soak raises it
+# without touching this file: `FOUNDRY_FUZZ_RUNS=100000 forge test
+# --match-contract ProofOfVisitFuzzTest`. The seed stays unpinned on purpose,
+# so every run draws new inputs (which is also why the fuzz suite is out of
+# `.gas-snapshot`).
+[profile.default.fuzz]
+runs = 1024
+
 # The invariant suite's own profiles. The `default` profile runs a shallow
 # smoke pass so `forge test` stays quick; CI runs the `invariant` profile
 # (`FOUNDRY_PROFILE=invariant forge test --match-contract

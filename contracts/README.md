@@ -74,7 +74,9 @@ pushing; CI runs the same commands.
 - **Coverage.** `./scripts/check-coverage.sh` runs `forge coverage` and fails
   unless every line and branch of `src/` is hit. Tests and scripts stay out of
   the measurement: the bar is the contract's own code. Every change ships with
-  the tests that keep it at 100%.
+  the tests that keep it at 100%. A covered line does not mean a covered
+  branch: an `if` whose revert arm no test triggers fails the gate while every
+  line is green, so cover both outcomes of every guard.
 - **Static analysis.** Slither 0.11.4, failing at medium severity and above.
   Install it once into an ignored virtualenv:
   `python3 -m venv .venv && .venv/bin/pip install -r requirements-slither.txt`.
@@ -115,8 +117,11 @@ tests, looking for the cases the unit tests did not think of.
   minted boundary, the two roles plus an unknown one, callers that hold no
   role), and each test is an oracle: the expected outcome is derived from
   the specification and the observed pre-call state, so any divergence
-  fails. The fuzz seed is not pinned, so these tests are excluded from
-  `.gas-snapshot`.
+  fails. Runs are pinned at 1024 in `foundry.toml` (Foundry's own default is
+  256, so a toolchain upgrade cannot lower the bar); a local soak raises them
+  without editing the file: `FOUNDRY_FUZZ_RUNS=100000 forge test
+  --match-contract ProofOfVisitFuzzTest`. The fuzz seed is not pinned, so these
+  tests are excluded from `.gas-snapshot`.
 - **Invariants.** A handler (`ProofOfVisitHandler`) is the only caller the
   fuzzer drives: it mints, tries transfers and approvals, grants, revokes
   and renounces roles, and sets the URIs, from random actors of a bounded
