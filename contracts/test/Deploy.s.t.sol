@@ -193,6 +193,8 @@ contract DeployScriptTest is Test {
 
         // A token was minted before the deployment was recorded.
         ProofOfVisit minted = new ProofOfVisit(c.admin, c.minter);
+        vm.prank(c.admin);
+        minted.setDailyCap(1);
         vm.prank(c.minter);
         minted.mint(makeAddr("early-visitor"));
         vm.writeFile(broadcastFile, _broadcastJson(minted, c, _DEPLOY_TX, "0x2", _URI_TX));
