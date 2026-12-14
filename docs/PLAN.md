@@ -76,6 +76,7 @@ Blog, case study pages, admin back office, other NFT features.
 - Transfers and approvals have no effect on ownership: any transfer reverts.
 - One token per wallet **per chain**. A visitor can claim once on each chain the site supports.
 - No supply limit.
+- **The day's mint cap is enforced by the contract itself** (14 December 2026). The admin sets a maximum of mints per UTC day with `setDailyCap`; `mint` refuses past it with `DailyCapExceeded`. The cap starts at 0, so a fresh deployment mints nothing until the admin opens claims, and 0 doubles as the emergency brake while a leaked relayer key is rotated: the key's damage is bounded by the cap and stopped by `setDailyCap(0)`. `dailyCap()` and `mintsToday()` publish the state the claim flow reads; the server keeps its own count and stops offering claims before the contract would refuse.
 - Same image and metadata for everyone, pinned on IPFS.
 - Only an address with the minter role can mint. A separate admin address manages roles.
 - **Any EVM chain.** The contract has no chain-specific code. It is compiled once, with one `evm_version` that every target chain supports, so the same bytecode runs everywhere.
@@ -100,7 +101,7 @@ Blog, case study pages, admin back office, other NFT features.
 ### Abuse protection (starting values, to adjust)
 - 3 claim requests per IP per hour
 - 1 pending claim per wallet and chain
-- 100 mints per chain per day
+- 100 mints per chain per day — the same cap the contract enforces (`setDailyCap`, counted per UTC day); the server stops offering claims first, the contract is the last word
 - A bot check such as Cloudflare Turnstile before signing
 - Relayer wallet holds a small balance and only the minter role
 - Alert when the balance is low
@@ -157,6 +158,9 @@ Account: [FritzDev](https://github.com/FritzDev). On 4 December 2026 the profile
 - [x] Chains: any EVM chain through a registry. Spicy and Base Sepolia first; Chiliz Chain and Base mainnet later, added the same way. Per-chain contract addresses, no CREATE2.
 - [x] No "preview terminal mode" button: terminal mode only after a real wallet connection.
 - [x] Work is split into GitHub issues by milestone (steps 2 to 7) and run with fritz-factory. Manual tasks carry the `agent:skip` label.
+
+### Decided (14 December 2026)
+- [x] The daily mint cap is enforced on-chain, not only on the server: an admin-set maximum per UTC day in `ProofOfVisit` (0 pauses minting), because the rule that every abuse check is also in the contract demands it and the cap can be. A leaked relayer key can then mint at most the cap per day, and `setDailyCap(0)` stops it outright; the server stays the first line, stopping claims before the contract would refuse. The per-IP and pending-claim limits stay server-only: no IP or request reaches the chain.
 
 ### Still open
 - [ ] Domain

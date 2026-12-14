@@ -119,6 +119,29 @@ const optionalChainName = z.preprocess(
  */
 const optionalForceRedeploy = z.preprocess(unsetIfEmpty, z.literal("true").optional());
 
+/**
+ * The day's mint cap the SetDailyCap script writes on-chain, read on its own
+ * like the other Foundry inputs: `ScriptInputs.dailyCap` accepts a plain
+ * decimal number only (0 pauses minting), so nothing else is accepted here.
+ */
+const UINT256_MAX = 2n ** 256n - 1n;
+const optionalDailyCap = z.preprocess(
+  unsetIfEmpty,
+  z
+    .string()
+    .regex(/^[0-9]+$/, "must be a plain decimal number")
+    // The refine still sees values the regex rejected, so the parse is
+    // guarded: it never throws out of the schema.
+    .refine((value) => {
+      try {
+        return BigInt(value) <= UINT256_MAX;
+      } catch {
+        return false;
+      }
+    }, "must fit in 256 bits")
+    .optional(),
+);
+
 const optionalEmail = z.preprocess(unsetIfEmpty, z.email().optional());
 const optionalAddress = z.preprocess(
   unsetIfEmpty,
@@ -153,6 +176,7 @@ export const envSchema = z.object({
   /** Foundry script inputs: reread by the scripts, never by the site. */
   POV_FORCE_REDEPLOY: optionalForceRedeploy,
   POV_CHAIN_NAME: optionalChainName,
+  POV_DAILY_CAP: optionalDailyCap,
   ETHERSCAN_API_KEY: optionalText,
   /** Foundry's Routescan (Chiliscan) verifier key; unused by the site itself. */
   CHILIZ_VERIFIER_API_KEY: optionalText,

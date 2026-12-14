@@ -82,8 +82,17 @@ contract ProofOfVisitForkTest is Test {
         // script runs its deploy step.
         ProofOfVisit pov = script._run(config, string.concat(dir, "/no-broadcast.json"), string.concat(dir, "/none"));
 
-        // Mint through the contract, exactly as the relayer will.
+        // A fresh deployment is paused: the cap starts at 0 and the admin
+        // opens claims by setting it, exactly the way SetDailyCap.s.sol
+        // will on the live chain.
         address visitor = makeAddr(string.concat("fork-visitor-", vm.toString(chainId)));
+        vm.prank(config.minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 0));
+        pov.mint(visitor);
+        vm.prank(config.admin);
+        pov.setDailyCap(1);
+
+        // Mint through the contract, exactly as the relayer will.
         vm.prank(config.minter);
         uint256 tokenId = pov.mint(visitor);
 
@@ -96,6 +105,8 @@ contract ProofOfVisitForkTest is Test {
         assertEq(pov.name(), "Proof of Visit", "the collection name");
         assertEq(pov.symbol(), "POV", "the collection symbol");
         assertEq(pov.totalMinted(), 1, "totalMinted counts the mint");
+        assertEq(pov.dailyCap(), 1, "the cap reads back");
+        assertEq(pov.mintsToday(), 1, "the day counts the mint");
 
         // A transfer attempt never moves the token.
         address recipient = makeAddr(string.concat("fork-recipient-", vm.toString(chainId)));

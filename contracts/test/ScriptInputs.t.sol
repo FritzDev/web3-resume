@@ -105,6 +105,38 @@ contract ScriptInputsTest is Test {
         assertFalse(ScriptInputs.force(vm), "TRUE does not force a redeploy");
         vm.setEnv("POV_FORCE_REDEPLOY", "yes");
         assertFalse(ScriptInputs.force(vm), "yes does not force a redeploy");
+
+        // --- POV_DAILY_CAP: a plain decimal number, 0 included ---
+        vm.setEnv("POV_DAILY_CAP", "100");
+        assertEq(ScriptInputs.dailyCap(vm), 100);
+        vm.setEnv("POV_DAILY_CAP", "0");
+        assertEq(ScriptInputs.dailyCap(vm), 0, "0 is the pause, a valid choice");
+        vm.setEnv("POV_DAILY_CAP", "");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.MissingInput.selector, "POV_DAILY_CAP"));
+        this.dailyCap();
+        // Signs, exponents, hex and whitespace are not plain decimals.
+        vm.setEnv("POV_DAILY_CAP", "-1");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.InvalidInput.selector, "POV_DAILY_CAP", "-1"));
+        this.dailyCap();
+        vm.setEnv("POV_DAILY_CAP", "1e3");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.InvalidInput.selector, "POV_DAILY_CAP", "1e3"));
+        this.dailyCap();
+        vm.setEnv("POV_DAILY_CAP", "0x10");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.InvalidInput.selector, "POV_DAILY_CAP", "0x10"));
+        this.dailyCap();
+        vm.setEnv("POV_DAILY_CAP", " 100");
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.InvalidInput.selector, "POV_DAILY_CAP", " 100"));
+        this.dailyCap();
+        // Digits only, but one past the largest uint256: still refused.
+        vm.setEnv("POV_DAILY_CAP", "115792089237316195423570985008687907853269984665640564039457584007913129639936");
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ScriptInputs.InvalidInput.selector,
+                "POV_DAILY_CAP",
+                "115792089237316195423570985008687907853269984665640564039457584007913129639936"
+            )
+        );
+        this.dailyCap();
     }
 
     function test_anAdminWhoIsAlsoTheMinterIsRefused() public {
@@ -181,6 +213,10 @@ contract ScriptInputsTest is Test {
 
     function chainName() external view returns (string memory) {
         return ScriptInputs.chainName(vm, 31337);
+    }
+
+    function dailyCap() external view returns (uint256) {
+        return ScriptInputs.dailyCap(vm);
     }
 
     function requireAdminIsNotMinter(address admin_, address minter_) external pure {

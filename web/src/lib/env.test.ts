@@ -77,6 +77,7 @@ describe("parseEnv", () => {
       POV_TOKEN_URI: "ipfs://bafybeigdyrzt",
       POV_FORCE_REDEPLOY: "true",
       POV_CHAIN_NAME: "Base Sepolia",
+      POV_DAILY_CAP: "100",
       ETHERSCAN_API_KEY: "test",
       RELAYER_PRIVATE_KEY: `0x${"3".repeat(64)}`,
       UPSTASH_REDIS_REST_URL: "https://redis.example.test",
@@ -234,6 +235,27 @@ describe("parseEnv", () => {
       expect(error.message).not.toContain(name);
       expect(JSON.stringify(error.issues)).not.toContain(name);
     }
+  });
+
+  it("accepts a plain decimal POV_DAILY_CAP, 0 included, like the SetDailyCap script", () => {
+    expect(parseEnv({ POV_DAILY_CAP: "100" }).POV_DAILY_CAP).toBe("100");
+    // 0 pauses minting and is a valid operator choice.
+    expect(parseEnv({ POV_DAILY_CAP: "0" }).POV_DAILY_CAP).toBe("0");
+    expect(parseEnv({ POV_DAILY_CAP: "" }).POV_DAILY_CAP).toBeUndefined();
+    // ScriptInputs.dailyCap reads a plain decimal only, so anything else
+    // would be silently unusable by the script that needs it. Whitespace is
+    // trimmed away first, like every other variable.
+    expectRejection({ POV_DAILY_CAP: "-1" }, "POV_DAILY_CAP");
+    expectRejection({ POV_DAILY_CAP: "1e3" }, "POV_DAILY_CAP");
+    expectRejection({ POV_DAILY_CAP: "0x10" }, "POV_DAILY_CAP");
+    expect(parseEnv({ POV_DAILY_CAP: " 100 " }).POV_DAILY_CAP).toBe("100");
+    expectRejection(
+      {
+        POV_DAILY_CAP:
+          "115792089237316195423570985008687907853269984665640564039457584007913129639936",
+      },
+      "POV_DAILY_CAP",
+    );
   });
 
   it("rejects a malformed Redis URL", () => {

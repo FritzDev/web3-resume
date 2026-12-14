@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
 import {Deployments} from "../script/Deployments.sol";
 import {Deploy} from "../script/Deploy.s.sol";
+import {ScriptInputs} from "../script/ScriptInputs.sol";
 import {ProofOfVisit} from "../src/ProofOfVisit.sol";
 
 /// @notice The deploy script, tested like the contract: every rule it
@@ -48,8 +49,12 @@ contract DeployScriptTest is Test {
         assertFalse(pov.hasRole(minterRole, c.admin), "the admin cannot mint");
         assertFalse(pov.hasRole(adminRole, c.minter), "the relayer cannot manage roles");
         assertEq(pov.totalMinted(), 0, "nothing is minted");
+        assertEq(pov.dailyCap(), 0, "a fresh deployment mints nothing until the admin opens the cap");
         // `tokenURI` answers for a minted token only, so prove the URI the
-        // way a visitor's claim would read it.
+        // way a visitor's claim would read it: the admin opens the day's cap
+        // first, exactly the way the operation script will.
+        vm.prank(c.admin);
+        pov.setDailyCap(1);
         vm.prank(c.minter);
         uint256 tokenId = pov.mint(makeAddr("visitor"));
         assertEq(pov.tokenURI(tokenId), c.tokenUri, "the token URI was set before any mint");
@@ -393,6 +398,32 @@ contract DeployScriptTest is Test {
         Deploy.Config memory c = _config();
         string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
         _expectBroadcastProblem(string.concat(json, '"'), "chain does not match the RPC chain id");
+    }
+
+    function test_finalizeRefusesAContractWhoseCapWasOpenedBeforeRecording() public {
+        // The record must describe a fresh deployment: a cap already opened
+        // between the broadcast and the rerun means the contract on-chain is
+        // no longer the state the record claims.
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("opened-cap");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX));
+        vm.prank(c.admin);
+        pov.setDailyCap(10);
+
+        // Like every fresh-state check, the refusal comes from
+        // `ScriptInputs.check`.
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ScriptInputs.OperationCheckFailed.selector, "the daily cap is not the fresh deployment's 0"
+            )
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
     }
 
     function test_anUnusableBroadcastDeploysAgainOnlyWhenForced() public {

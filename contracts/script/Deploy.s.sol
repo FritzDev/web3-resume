@@ -473,6 +473,9 @@ contract Deploy is Script {
         ScriptInputs.check(!pov.hasRole(minterRole, c.admin), "the admin must not hold MINTER_ROLE");
         ScriptInputs.check(!pov.hasRole(adminRole, c.minter), "the minter must not hold DEFAULT_ADMIN_ROLE");
         ScriptInputs.check(pov.totalMinted() == 0, "tokens were minted before the deployment was recorded");
+        // A fresh deployment mints nothing until the admin opens the day's
+        // cap; a contract that already has one is not a fresh deployment.
+        ScriptInputs.check(pov.dailyCap() == 0, "the daily cap is not the fresh deployment's 0");
         // The interfaces the site and marketplaces rely on: ERC-721 and its
         // metadata extension, ERC-5192 (soulbound), ERC-4906 (metadata
         // refresh), AccessControl and ERC-165 itself. ERC-4906 declares events
