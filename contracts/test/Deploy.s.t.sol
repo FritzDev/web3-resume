@@ -142,9 +142,7 @@ contract DeployScriptTest is Test {
         vm.writeFile(broadcastFile, _broadcastJson(other, c, _DEPLOY_TX, "0x2", _URI_TX));
 
         vm.expectRevert(
-            abi.encodeWithSelector(
-                ScriptInputs.OperationCheckFailed.selector, "the admin does not hold DEFAULT_ADMIN_ROLE"
-            )
+            abi.encodeWithSelector(Deploy.DeployedStateMismatch.selector, "the admin does not hold DEFAULT_ADMIN_ROLE")
         );
         _script._run(c, deploymentFile, broadcastFile);
 
@@ -163,7 +161,7 @@ contract DeployScriptTest is Test {
         ProofOfVisit noMinter = new ProofOfVisit(c.admin, makeAddr("not-the-minter"));
         vm.writeFile(broadcastFile, _broadcastJson(noMinter, c, _DEPLOY_TX, "0x2", _URI_TX));
         vm.expectRevert(
-            abi.encodeWithSelector(ScriptInputs.OperationCheckFailed.selector, "the minter does not hold MINTER_ROLE")
+            abi.encodeWithSelector(Deploy.DeployedStateMismatch.selector, "the minter does not hold MINTER_ROLE")
         );
         _script._run(c, deploymentFile, broadcastFile);
 
@@ -174,7 +172,7 @@ contract DeployScriptTest is Test {
         adminMints.grantRole(minterRole, c.admin);
         vm.writeFile(broadcastFile, _broadcastJson(adminMints, c, _DEPLOY_TX, "0x2", _URI_TX));
         vm.expectRevert(
-            abi.encodeWithSelector(ScriptInputs.OperationCheckFailed.selector, "the admin must not hold MINTER_ROLE")
+            abi.encodeWithSelector(Deploy.DeployedStateMismatch.selector, "the admin must not hold MINTER_ROLE")
         );
         _script._run(c, deploymentFile, broadcastFile);
 
@@ -185,9 +183,7 @@ contract DeployScriptTest is Test {
         minterAdmins.grantRole(adminRole, c.minter);
         vm.writeFile(broadcastFile, _broadcastJson(minterAdmins, c, _DEPLOY_TX, "0x2", _URI_TX));
         vm.expectRevert(
-            abi.encodeWithSelector(
-                ScriptInputs.OperationCheckFailed.selector, "the minter must not hold DEFAULT_ADMIN_ROLE"
-            )
+            abi.encodeWithSelector(Deploy.DeployedStateMismatch.selector, "the minter must not hold DEFAULT_ADMIN_ROLE")
         );
         _script._run(c, deploymentFile, broadcastFile);
 
@@ -200,7 +196,7 @@ contract DeployScriptTest is Test {
         vm.writeFile(broadcastFile, _broadcastJson(minted, c, _DEPLOY_TX, "0x2", _URI_TX));
         vm.expectRevert(
             abi.encodeWithSelector(
-                ScriptInputs.OperationCheckFailed.selector, "tokens were minted before the deployment was recorded"
+                Deploy.DeployedStateMismatch.selector, "tokens were minted before the deployment was recorded"
             )
         );
         _script._run(c, deploymentFile, broadcastFile);
@@ -695,11 +691,9 @@ contract DeployScriptTest is Test {
         vm.prank(c.admin);
         pov.setDailyCap(10);
 
-        // Like every fresh-state check, the refusal comes from
-        // `ScriptInputs.check`.
         vm.expectRevert(
             abi.encodeWithSelector(
-                ScriptInputs.OperationCheckFailed.selector, "the daily cap is not the fresh deployment's 0"
+                Deploy.DeployedStateMismatch.selector, "the daily cap is not the fresh deployment's 0"
             )
         );
         _script._run(c, deploymentFile, broadcastFile);

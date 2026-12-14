@@ -468,27 +468,33 @@ contract Deploy is Script {
         bytes32 adminRole = pov.DEFAULT_ADMIN_ROLE();
         bytes32 minterRole = pov.MINTER_ROLE();
 
-        ScriptInputs.check(pov.hasRole(adminRole, c.admin), "the admin does not hold DEFAULT_ADMIN_ROLE");
-        ScriptInputs.check(pov.hasRole(minterRole, c.minter), "the minter does not hold MINTER_ROLE");
-        ScriptInputs.check(!pov.hasRole(minterRole, c.admin), "the admin must not hold MINTER_ROLE");
-        ScriptInputs.check(!pov.hasRole(adminRole, c.minter), "the minter must not hold DEFAULT_ADMIN_ROLE");
-        ScriptInputs.check(pov.totalMinted() == 0, "tokens were minted before the deployment was recorded");
+        _requireDeployedState(pov.hasRole(adminRole, c.admin), "the admin does not hold DEFAULT_ADMIN_ROLE");
+        _requireDeployedState(pov.hasRole(minterRole, c.minter), "the minter does not hold MINTER_ROLE");
+        _requireDeployedState(!pov.hasRole(minterRole, c.admin), "the admin must not hold MINTER_ROLE");
+        _requireDeployedState(!pov.hasRole(adminRole, c.minter), "the minter must not hold DEFAULT_ADMIN_ROLE");
+        _requireDeployedState(pov.totalMinted() == 0, "tokens were minted before the deployment was recorded");
         // A fresh deployment mints nothing until the admin opens the day's
         // cap; a contract that already has one is not a fresh deployment.
-        ScriptInputs.check(pov.dailyCap() == 0, "the daily cap is not the fresh deployment's 0");
+        _requireDeployedState(pov.dailyCap() == 0, "the daily cap is not the fresh deployment's 0");
         // The interfaces the site and marketplaces rely on: ERC-721 and its
         // metadata extension, ERC-5192 (soulbound), ERC-4906 (metadata
         // refresh), AccessControl and ERC-165 itself. ERC-4906 declares events
         // only, so its id is the constant fixed by that EIP, not a computed
         // one; see ProofOfVisit.ERC4906_INTERFACE_ID.
-        ScriptInputs.check(pov.supportsInterface(type(IERC721).interfaceId), "ERC-721 is not supported");
-        ScriptInputs.check(
+        _requireDeployedState(pov.supportsInterface(type(IERC721).interfaceId), "ERC-721 is not supported");
+        _requireDeployedState(
             pov.supportsInterface(type(IERC721Metadata).interfaceId), "ERC-721 metadata is not supported"
         );
-        ScriptInputs.check(pov.supportsInterface(type(IERC5192).interfaceId), "ERC-5192 is not supported");
-        ScriptInputs.check(pov.supportsInterface(bytes4(0x49064906)), "ERC-4906 is not supported");
-        ScriptInputs.check(pov.supportsInterface(type(IAccessControl).interfaceId), "AccessControl is not supported");
-        ScriptInputs.check(pov.supportsInterface(type(IERC165).interfaceId), "ERC-165 is not supported");
+        _requireDeployedState(pov.supportsInterface(type(IERC5192).interfaceId), "ERC-5192 is not supported");
+        _requireDeployedState(pov.supportsInterface(bytes4(0x49064906)), "ERC-4906 is not supported");
+        _requireDeployedState(pov.supportsInterface(type(IAccessControl).interfaceId), "AccessControl is not supported");
+        _requireDeployedState(pov.supportsInterface(type(IERC165).interfaceId), "ERC-165 is not supported");
+    }
+
+    /// @dev Refuses a fresh-state check with the named error, so a refusal
+    /// points at the contract state rather than at an input check.
+    function _requireDeployedState(bool ok, string memory check) private pure {
+        if (!ok) revert DeployedStateMismatch(check);
     }
 
     /// @dev JSON reads that may fail: every miss makes the broadcast
