@@ -21,8 +21,8 @@ requirements-slither.txt Slither and its dependencies, pinned for CI
 
 - [Foundry](https://getfoundry.sh/) 1.10.0: `foundryup --install v1.10.0`.
   CI pins the same release.
-- Python 3, for Slither, only when running it locally. CI installs the pinned
-  Slither into its own virtualenv.
+- Python 3.10 or newer, for Slither, only when running it locally. CI installs
+  the pinned Slither into its own virtualenv.
 - The pinned dependencies, as git submodules:
   `git submodule update --init` from the repository root.
 
