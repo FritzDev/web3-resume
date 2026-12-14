@@ -321,11 +321,19 @@ contract DeploymentsTest is Test {
         // A stray element inside a nested array is only seen by the recursion:
         // skipping the array for the key count balances its brackets first.
         _expectInvalid('{"a":[1,@]}', "malformed JSON");
+        // The same shapes nested inside an object: the key count scans the
+        // object first, so a missing colon or a non-string key is rejected
+        // there; inside an array it is the recursion that sees them.
+        _expectInvalid('{"a":{"name" 1}}', "malformed JSON");
+        _expectInvalid('{"a":{1:2}}', "malformed JSON");
+        _expectInvalid('{"a":{"name":"x",}}', "malformed JSON");
+        _expectInvalid('{"a":[{"name" 1}]}', "malformed JSON");
         // Strings: the backslash at the buffer's end, and a `\u` escape that is
         // cut short or holds a non-hex digit.
         _expectInvalid('{"name":"abc\\', "malformed JSON");
         _expectInvalid('{"name":"abc', "malformed JSON");
         _expectInvalid('{"a":"\\u12"}', "malformed JSON");
+        _expectInvalid('{"a":["\\u12"]}', "malformed JSON");
         _expectInvalid('{"a":"\\uZZZZ"}', "malformed JSON");
     }
 
@@ -342,6 +350,27 @@ contract DeploymentsTest is Test {
         _expectInvalid(
             _mutate(valid, '"name":"Test Chain"', '"name":"Test Chain","tags":["a",[1,2],[],{"x":1}]'),
             "unknown field: tags"
+        );
+        // Empty containers met by the recursion, not only at the top level.
+        _expectInvalid(
+            _mutate(valid, '"name":"Test Chain"', '"name":"Test Chain","tags":[{},[]]'), "unknown field: tags"
+        );
+        // An empty rest after each metadata prefix is not a metadata URI.
+        _expectInvalid(
+            _mutate(
+                valid,
+                '"tokenUri":"ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"',
+                '"tokenUri":"ipfs://"'
+            ),
+            "tokenUri must start with ipfs://, https:// or ar://"
+        );
+        _expectInvalid(
+            _mutate(
+                valid,
+                '"tokenUri":"ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"',
+                '"tokenUri":"ar://"'
+            ),
+            "tokenUri must start with ipfs://, https:// or ar://"
         );
     }
 
