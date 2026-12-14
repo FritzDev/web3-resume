@@ -207,9 +207,11 @@ jobs:
       # Fuzz and invariant tests are matched by function-name convention, not
       # contract name, so one added to a unit-test contract is excluded too.
       # Deployments and fork tests are excluded by contract: the former's gas
-      # follows the checkout path, the latter's the remote chain.
+      # follows the checkout path, the latter's the remote chain. Script tests
+      # are excluded by name suffix: they read foundry.toml, so their gas
+      # follows the size of that file, even a comment edit.
       - name: Check the gas snapshot
-        run: forge snapshot --check --no-match-test "^(testFuzz|invariant)" --no-match-contract "DeploymentsTest|ProofOfVisitForkTest"
+        run: forge snapshot --check --no-match-test "^(testFuzz|invariant)" --no-match-contract "DeploymentsTest|ProofOfVisitForkTest|.*ScriptTest"
 
       - name: Check deployments
         run: forge script script/CheckDeployments.s.sol:CheckDeployments
