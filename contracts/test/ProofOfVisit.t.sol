@@ -39,6 +39,12 @@ contract ProofOfVisitTest is Test {
         pov = new ProofOfVisit(admin, minter);
         adminRole = pov.DEFAULT_ADMIN_ROLE();
         minterRole = pov.MINTER_ROLE();
+        // A fresh deployment is paused (cap 0), so the admin opens the
+        // day's cap exactly as the operation script does; the tests that
+        // mint run against an open contract, and the cap section below
+        // deploys its own instances to test the pause and the boundary.
+        vm.prank(admin);
+        pov.setDailyCap(type(uint256).max);
     }
 
     // ------------------------------------------------------------------
@@ -149,6 +155,179 @@ contract ProofOfVisitTest is Test {
         uint256 tokenId = _mintTo(address(smartWallet));
 
         assertEq(pov.ownerOf(tokenId), address(smartWallet));
+    }
+
+    // ------------------------------------------------------------------
+    // Daily cap
+    // ------------------------------------------------------------------
+
+    function test_aFreshDeploymentIsPausedAtAZeroCap() public {
+        ProofOfVisit fresh = new ProofOfVisit(admin, minter);
+
+        assertEq(fresh.dailyCap(), 0, "a fresh deployment mints nothing until the admin opens the cap");
+        assertEq(fresh.mintsToday(), 0, "nothing was minted");
+    }
+
+    function test_mintIsPausedWhileTheCapIsZero() public {
+        ProofOfVisit fresh = new ProofOfVisit(admin, minter);
+        address visitor = makeAddr("visitor");
+
+        vm.prank(minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 0));
+        fresh.mint(visitor);
+
+        assertEq(fresh.totalMinted(), 0, "a paused contract mints nothing");
+    }
+
+    function test_theAdminSetsTheDailyCap() public {
+        vm.expectEmit(true, true, true, true, address(pov));
+        emit ProofOfVisit.DailyCapUpdated(100);
+        vm.prank(admin);
+        pov.setDailyCap(100);
+
+        assertEq(pov.dailyCap(), 100, "the cap reads back");
+        assertEq(pov.mintsToday(), 0, "the change does not mint anything");
+    }
+
+    function test_setDailyCapIsRestrictedToTheAdmin() public {
+        address bystander = makeAddr("bystander");
+
+        vm.prank(minter);
+        vm.expectRevert(
+            abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, minter, adminRole)
+        );
+        pov.setDailyCap(100);
+
+        vm.prank(bystander);
+        vm.expectRevert(
+            abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, bystander, adminRole)
+        );
+        pov.setDailyCap(100);
+    }
+
+    function test_theHundredAndFirstMintOfADayReverts() public {
+        ProofOfVisit fresh = _deployedWithCap(100);
+        for (uint256 i = 0; i < 100; i++) {
+            // The wallet is computed before the prank: `makeAddr` is a
+            // cheatcode call that would otherwise consume it.
+            address wallet = makeAddr(string.concat("cap-visitor-", vm.toString(i)));
+            vm.prank(minter);
+            fresh.mint(wallet);
+        }
+        assertEq(fresh.mintsToday(), 100, "the day has reached its cap");
+        address oneTooMany = makeAddr("cap-visitor-one-too-many");
+
+        vm.prank(minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 100));
+        fresh.mint(oneTooMany);
+
+        assertEq(fresh.totalMinted(), 100, "the refused mint mints nothing");
+        assertEq(fresh.mintsToday(), 100, "the refused mint does not count");
+    }
+
+    function test_theCapResetsAtEachUtcDayBoundary() public {
+        ProofOfVisit fresh = _deployedWithCap(1);
+        address firstOfTheDay = makeAddr("first-of-the-day");
+        address secondOfTheDay = makeAddr("second-of-the-day");
+
+        vm.prank(minter);
+        fresh.mint(firstOfTheDay);
+
+        vm.prank(minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 1));
+        fresh.mint(secondOfTheDay);
+
+        // Exactly the next UTC midnight: the first second of a new day.
+        vm.warp(((block.timestamp / 1 days) + 1) * 1 days);
+        assertEq(fresh.mintsToday(), 0, "the new day starts empty");
+
+        vm.prank(minter);
+        uint256 tokenId = fresh.mint(secondOfTheDay);
+
+        assertEq(tokenId, 2, "the new day mints again");
+        assertEq(fresh.mintsToday(), 1, "the new day counts its own mints");
+    }
+
+    function test_aLowerCapHoldsUntilTheNextUtcDay() public {
+        ProofOfVisit fresh = _deployedWithCap(5);
+        for (uint256 i = 0; i < 5; i++) {
+            address wallet = makeAddr(string.concat("lower-cap-", vm.toString(i)));
+            vm.prank(minter);
+            fresh.mint(wallet);
+        }
+        vm.prank(admin);
+        fresh.setDailyCap(2);
+        address nextVisitor = makeAddr("lower-cap-next");
+
+        vm.prank(minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 2));
+        fresh.mint(nextVisitor);
+
+        assertEq(fresh.mintsToday(), 5, "the day keeps counting its mints");
+
+        vm.warp(((block.timestamp / 1 days) + 1) * 1 days);
+        vm.prank(minter);
+        uint256 tokenId = fresh.mint(nextVisitor);
+
+        assertEq(tokenId, 6, "the new day mints under the lower cap");
+
+        // The lowered cap is the new day's cap too: two mints, then the
+        // third of the day reverts.
+        address secondOfTheNewDay = makeAddr("lower-cap-new-day-second");
+        vm.prank(minter);
+        uint256 secondId = fresh.mint(secondOfTheNewDay);
+        assertEq(secondId, 7, "the lowered cap allows the new day's second mint");
+
+        address thirdOfTheNewDay = makeAddr("lower-cap-new-day-third");
+        vm.prank(minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 2));
+        fresh.mint(thirdOfTheNewDay);
+    }
+
+    function test_refusedMintsDoNotConsumeTheDaysCap() public {
+        ProofOfVisit fresh = _deployedWithCap(2);
+        address visitor = makeAddr("refused-visitor");
+        address callerWithoutRole = makeAddr("no-role");
+
+        vm.prank(minter);
+        fresh.mint(visitor);
+        // Three refused mints: no role, nobody, a wallet that claimed. Each
+        // wallet is computed before its prank: `makeAddr` is a cheatcode call
+        // that would otherwise consume it.
+        address anyone = makeAddr("anyone");
+        vm.prank(callerWithoutRole);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IAccessControl.AccessControlUnauthorizedAccount.selector, callerWithoutRole, minterRole
+            )
+        );
+        fresh.mint(anyone);
+        vm.prank(minter);
+        vm.expectRevert(ProofOfVisit.ZeroMintRecipient.selector);
+        fresh.mint(address(0));
+        vm.prank(minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.AlreadyClaimed.selector, visitor));
+        fresh.mint(visitor);
+
+        assertEq(fresh.mintsToday(), 1, "the refused mints did not count");
+
+        vm.prank(minter);
+        uint256 tokenId = fresh.mint(makeAddr("second-visitor"));
+
+        assertEq(tokenId, 2, "the cap still allows the second mint");
+    }
+
+    function test_aCappedDayStillReportsADuplicateClaim() public {
+        ProofOfVisit fresh = _deployedWithCap(1);
+        address visitor = makeAddr("capped-visitor");
+        vm.prank(minter);
+        fresh.mint(visitor);
+
+        // The recipient is checked before the day's cap: a duplicate claim
+        // is the visitor's own state, reported whatever the day holds.
+        vm.prank(minter);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.AlreadyClaimed.selector, visitor));
+        fresh.mint(visitor);
     }
 
     // ------------------------------------------------------------------
@@ -420,5 +599,13 @@ contract ProofOfVisitTest is Test {
     function _mintTo(address wallet) internal returns (uint256 tokenId) {
         vm.prank(minter);
         tokenId = pov.mint(wallet);
+    }
+
+    /// @dev A fresh contract with its cap opened to `cap`, exactly as the
+    /// admin does on a real chain before claims begin.
+    function _deployedWithCap(uint256 cap) internal returns (ProofOfVisit fresh) {
+        fresh = new ProofOfVisit(admin, minter);
+        vm.prank(admin);
+        fresh.setDailyCap(cap);
     }
 }

@@ -26,6 +26,11 @@ contract OperationsFixture is Test {
         returns (ProofOfVisit pov, string memory file)
     {
         pov = new ProofOfVisit(admin, minter);
+        // The contract under test is one being operated on, so its cap is
+        // open the way a live deployment's is; the paused default is the
+        // contract's own suite's and the fork tests' to check.
+        vm.prank(admin);
+        pov.setDailyCap(type(uint256).max);
         (string memory compiler, string memory evm) = Deployments.versions(vm);
         string memory dir = string.concat("test/.tmp/ops-", name);
         if (vm.exists(dir)) vm.removeDir(dir, true);
@@ -69,6 +74,7 @@ import {Deployments} from "../script/Deployments.sol";
 import {GrantMinter} from "../script/GrantMinter.s.sol";
 import {RevokeMinter} from "../script/RevokeMinter.s.sol";
 import {SetTokenURI} from "../script/SetTokenURI.s.sol";
+import {SetDailyCap} from "../script/SetDailyCap.s.sol";
 import {ScriptInputs} from "../script/ScriptInputs.sol";
 import {ProofOfVisit} from "../src/ProofOfVisit.sol";
 
@@ -237,5 +243,53 @@ contract SetTokenURIScriptTest is OperationsFixture {
         string memory file = "test/.tmp/ops-none/31337.json";
         vm.expectRevert(abi.encodeWithSelector(ScriptInputs.MissingDeployment.selector, file));
         _script._run(file, "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi");
+    }
+}
+
+contract SetDailyCapScriptTest is OperationsFixture {
+    SetDailyCap private _script;
+
+    function setUp() public override {
+        super.setUp();
+        _script = new SetDailyCap();
+    }
+
+    function test_setsTheDaysMintCap() public {
+        (ProofOfVisit pov, string memory file) = _deployed("set-cap");
+
+        _script._run(file, 100);
+
+        assertEq(pov.dailyCap(), 100, "the cap reads back");
+    }
+
+    function test_zeroPausesMinting() public {
+        (ProofOfVisit pov, string memory file) = _deployed("set-cap-zero");
+        // The wallet is computed before the prank: `makeAddr` is a
+        // cheatcode call that would otherwise consume it.
+        address visitor = makeAddr("paused-visitor");
+
+        _script._run(file, 0);
+
+        assertEq(pov.dailyCap(), 0, "the pause reads back");
+        vm.prank(relayer);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 0));
+        pov.mint(visitor);
+    }
+
+    function test_refusesASignerWhoIsNotTheAdmin() public {
+        address admin = makeAddr("real-admin");
+        (ProofOfVisit pov, string memory file) = _deployedAs("set-cap-not-admin", admin, relayer);
+        bytes32 adminRole = pov.DEFAULT_ADMIN_ROLE();
+
+        vm.expectRevert(
+            abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, _SIGNER, adminRole)
+        );
+        _script._run(file, 100);
+    }
+
+    function test_refusesAChainWithoutARecordedDeployment() public {
+        string memory file = "test/.tmp/ops-none/31337.json";
+        vm.expectRevert(abi.encodeWithSelector(ScriptInputs.MissingDeployment.selector, file));
+        _script._run(file, 100);
     }
 }

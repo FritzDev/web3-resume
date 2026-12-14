@@ -89,6 +89,25 @@ library ScriptInputs {
         return value;
     }
 
+    /// @notice The day's mint cap, from `POV_DAILY_CAP`: the value
+    /// `SetDailyCap` writes on-chain. A plain decimal number only — no
+    /// sign, no hex, no whitespace — because it is an operator's choice, not
+    /// a parsed artifact, and 0 is valid: it pauses minting.
+    function dailyCap(Vm vm) internal view returns (uint256) {
+        string memory name = "POV_DAILY_CAP";
+        string memory value = vm.envOr(name, string(""));
+        if (bytes(value).length == 0) revert MissingInput(name);
+        for (uint256 i = 0; i < bytes(value).length; i++) {
+            bytes1 char = bytes(value)[i];
+            if (char < 0x30 || char > 0x39) revert InvalidInput(name, value);
+        }
+        try vm.parseUint(value) returns (uint256 cap) {
+            return cap;
+        } catch {
+            revert InvalidInput(name, value);
+        }
+    }
+
     /// @notice Whether `POV_FORCE_REDEPLOY` is exactly "true", the only value
     /// that overrides a recorded deployment.
     function force(Vm vm) internal view returns (bool) {

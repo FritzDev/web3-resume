@@ -39,6 +39,12 @@ contract ProofOfVisitFuzzTest is Test {
         minter = makeAddr("minter");
         reader = makeAddr("fuzz-reader");
         pov = new ProofOfVisit(admin, minter);
+        // A fresh deployment is paused (cap 0), so the cap is opened the way
+        // the admin does on a real chain: the oracles below mint against a
+        // contract with no practical limit, and the daily-cap fuzz deploys
+        // its own instances to work around the boundary.
+        vm.prank(admin);
+        pov.setDailyCap(type(uint256).max);
         adminRole = pov.DEFAULT_ADMIN_ROLE();
         minterRole = pov.MINTER_ROLE();
     }
@@ -148,6 +154,107 @@ contract ProofOfVisitFuzzTest is Test {
             abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, minter, minterRole)
         );
         pov.mint(to);
+    }
+
+    // ------------------------------------------------------------------
+    // Daily cap
+    // ------------------------------------------------------------------
+
+    function testFuzz_setDailyCapIsOnlyForTheAdmin(address caller, uint256 cap) public {
+        uint256 capBefore = pov.dailyCap();
+
+        if (caller == admin) {
+            vm.expectEmit(true, true, true, true, address(pov));
+            emit ProofOfVisit.DailyCapUpdated(cap);
+            vm.prank(admin);
+            pov.setDailyCap(cap);
+
+            assertEq(pov.dailyCap(), cap, "the cap reads back");
+        } else {
+            vm.prank(caller);
+            vm.expectRevert(
+                abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, caller, adminRole)
+            );
+            pov.setDailyCap(cap);
+
+            assertEq(pov.dailyCap(), capBefore, "a refused change sets nothing");
+        }
+    }
+
+    function testFuzz_mintStopsAtTheDaysCap(uint8 mintsSeed, uint256 capSeed) public {
+        // A fresh contract, so the day's count and the cap are exactly
+        // known; the cap is bounded so the fuzzer works on both sides of the
+        // boundary.
+        ProofOfVisit fresh = new ProofOfVisit(admin, minter);
+        uint256 cap = bound(capSeed, 1, 8);
+        vm.prank(admin);
+        fresh.setDailyCap(cap);
+
+        uint256 minted = mintsSeed % (cap + 1);
+        for (uint256 i = 0; i < minted; i++) {
+            // The wallet is computed before the prank: `makeAddr` is a
+            // cheatcode call that would otherwise consume it.
+            address wallet = makeAddr(string.concat("cap-fuzz-", vm.toString(i)));
+            vm.prank(minter);
+            fresh.mint(wallet);
+        }
+        assertEq(fresh.mintsToday(), minted, "the day counts exactly the mints made");
+
+        address visitor = makeAddr("cap-fuzz-next");
+        if (minted < cap) {
+            vm.prank(minter);
+            uint256 tokenId = fresh.mint(visitor);
+
+            assertEq(tokenId, minted + 1, "a mint below the cap succeeds");
+            assertEq(fresh.mintsToday(), minted + 1, "the successful mint counts");
+        } else {
+            vm.prank(minter);
+            vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, cap));
+            fresh.mint(visitor);
+
+            assertEq(fresh.totalMinted(), minted, "the refused mint mints nothing");
+            assertEq(fresh.mintsToday(), minted, "the refused mint does not count");
+        }
+    }
+
+    function testFuzz_theDayCounterResetsAtEachUtcDayBoundary(uint8 mintsSeed, uint256 jumpSeed) public {
+        ProofOfVisit fresh = new ProofOfVisit(admin, minter);
+        vm.prank(admin);
+        fresh.setDailyCap(1);
+
+        uint256 minted = mintsSeed % 2;
+        if (minted == 1) {
+            address wallet = makeAddr("day-fuzz-first");
+            vm.prank(minter);
+            fresh.mint(wallet);
+        }
+
+        // Forward only: a chain's time never runs backwards. Up to two
+        // days, so the jump both stays inside a day and crosses midnights.
+        // The timestamp is captured first: reading `block.timestamp` across
+        // the `vm.warp` that changes it is what the lint warns about.
+        uint256 start = vm.getBlockTimestamp();
+        uint256 dayBefore = start / 1 days;
+        vm.warp(start + bound(jumpSeed, 1, 2 days));
+        bool crossedIntoANewDay = block.timestamp / 1 days != dayBefore;
+
+        assertEq(
+            fresh.mintsToday(), crossedIntoANewDay ? 0 : minted, "the day's count resets exactly at a UTC boundary"
+        );
+
+        // The cap is enforced against the count of whichever day the chain
+        // is in now.
+        address visitor = makeAddr("day-fuzz-next");
+        if (crossedIntoANewDay || minted == 0) {
+            vm.prank(minter);
+            uint256 tokenId = fresh.mint(visitor);
+            assertEq(fresh.mintsToday(), 1, "the new day counts its own mints");
+            assertTrue(tokenId > 0, "the id is sequential");
+        } else {
+            vm.prank(minter);
+            vm.expectRevert(abi.encodeWithSelector(ProofOfVisit.DailyCapExceeded.selector, 1));
+            fresh.mint(visitor);
+        }
     }
 
     // ------------------------------------------------------------------

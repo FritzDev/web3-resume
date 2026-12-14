@@ -134,13 +134,17 @@ tests, looking for the cases the unit tests did not think of.
   than tracked (see [Gates CI enforces](#gates-ci-enforces)).
 - **Invariants.** A handler (`ProofOfVisitHandler`) is the only caller the
   fuzzer drives: it mints, tries transfers and approvals, grants, revokes
-  and renounces roles, and sets the URIs, from random actors of a bounded
+  and renounces roles, sets the URIs, sets the daily cap and advances the
+  chain's time, from random actors of a bounded
   pool, recording what happened in ghost variables. The invariants it leaves
   the contract against: no address holds more than one token; the balances
   sum to `totalMinted()`; token ids are exactly `1..totalMinted()`; a
   token's owner never changes after mint; `locked` is true for every minted
-  token; only an account holding `MINTER_ROLE` at the time ever minted; and
-  only the admin ever changed roles or the token URI. Each was shown to
+  token; only an account holding `MINTER_ROLE` at the time ever minted; only
+  the admin ever changed roles or the token URI; the day's minted count
+  matches the handler's mirror, the rollover at each UTC midnight included,
+  and no mint ever passed the day's cap; and only the admin ever changed the
+  cap. Each was shown to
   catch a bug by breaking the rule it guards and watching it fail.
 - **Invariant profiles.** The default profile runs a shallow smoke pass
   (16 runs × depth 32) so `forge test` stays quick. CI runs the `invariant`
@@ -335,9 +339,13 @@ What the script enforces before anything is broadcast:
 
 Run the same command again after the broadcast. That step reads the mined
 receipts from `broadcast/Deploy.s.sol/<chainId>/run-latest.json`, checks the
-roles, the token URI, the ERC interfaces and `totalMinted() == 0` on-chain,
+roles, the token URI, the ERC interfaces, `totalMinted() == 0` and the daily
+cap still being 0 on-chain,
 and writes `deployments/<chainId>.json` — which it validates with the same
-check CI runs on the committed files. It refuses when the inputs changed
+check CI runs on the committed files. A fresh deployment mints nothing: the
+daily cap starts at 0, so before claims open, run
+`SetDailyCap` (under [Operating the deployment](#operating-the-deployment))
+to set the chain's cap. It refuses when the inputs changed
 between the two steps, when the working tree's commit is not the one the
 deployment was built from, and when the broadcast's transactions failed or
 are not confirmed yet. A broadcast that is not provably newer than the
@@ -408,7 +416,20 @@ POV_MINTER=<old-relayer> forge script script/RevokeMinter.s.sol \
 # Change the metadata URI
 POV_TOKEN_URI=ipfs://<new-cid> forge script script/SetTokenURI.s.sol \
   --rpc-url spicy --account pov-admin --broadcast
+
+# Set the day's mint cap (and pause minting with 0)
+POV_DAILY_CAP=100 forge script script/SetDailyCap.s.sol \
+  --rpc-url spicy --account pov-admin --broadcast
 ```
+
+`POV_DAILY_CAP` is a plain decimal number, and 0 is valid: a fresh
+deployment mints nothing until this script sets a cap, and `0` is also the
+emergency brake — a leaked relayer key can then mint at most the cap per UTC
+day, and setting 0 stops it outright while the key is rotated. A cap below
+the mints already made today holds until the next UTC day begins; a higher
+cap applies immediately. `dailyCap()` and `mintsToday()` on the contract
+answer for the state, so the site's claim flow can read how close the day
+is.
 
 Grant before revoke: `RevokeMinter` cannot see how many minters are left,
 and a chain with no minter can no longer mint. Both refuse an address that

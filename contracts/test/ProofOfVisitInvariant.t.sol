@@ -6,8 +6,9 @@ import {ProofOfVisit} from "../src/ProofOfVisit.sol";
 
 /// @title ProofOfVisitHandler
 /// @notice The bounded actor that drives the contract while the invariant
-/// fuzzer runs: it mints, tries transfers and approvals, and grants, revokes
-/// and renounces roles from random actors of a small pool. Everything it
+/// fuzzer runs: it mints, tries transfers and approvals, grants, revokes
+/// and renounces roles, sets the daily cap and advances the chain's time,
+/// from random actors of a small pool. Everything it
 /// observes it also records in ghost variables, so the invariants can tell
 /// the state the contract reached from the state its rules allow.
 /// @dev Every call to the contract is wrapped in a `vm.prank` from an actor
@@ -50,6 +51,20 @@ contract ProofOfVisitHandler is Test {
     /// `contractURI`.
     string public ghostTokenUri;
     string public ghostContractUri;
+    /// @notice The daily cap the handler saw set, the mirror of `dailyCap`.
+    uint256 public ghostDailyCap;
+    /// @notice The UTC day (`block.timestamp / 1 days`) the ghost count
+    /// below belongs to; reset lazily, exactly the way the contract resets
+    /// its own counter, on the first mint of a new day.
+    uint256 public ghostCurrentDay;
+    /// @notice Successful mints of `ghostCurrentDay`, the mirror the
+    /// contract's `mintsToday` must answer with.
+    uint256 public ghostDayMinted;
+    /// @notice Successful mints made past the day's cap (none may ever).
+    uint256 public ghostCapViolations;
+    /// @notice Daily-cap changes made by a caller that did not hold
+    /// `DEFAULT_ADMIN_ROLE` at the time (none may ever).
+    uint256 public ghostCapChangesWithoutAdmin;
 
     /// @param _pov The contract under test.
     /// @param _admin The deployment's admin.
@@ -68,6 +83,9 @@ contract ProofOfVisitHandler is Test {
         actors.push(makeAddr("inv-attacker-1"));
         ghostAdminRole[_admin] = true;
         ghostMinterRole[_minter] = true;
+        // The mirror starts from the observed state: the deployment's cap
+        // was set before the handler was built.
+        ghostDailyCap = pov.dailyCap();
     }
 
     // ------------------------------------------------------------------
@@ -141,9 +159,21 @@ contract ProofOfVisitHandler is Test {
         // Checked before the call: a later grant or revoke would change the
         // answer, and "held the role at the time" is what the rule says.
         bool heldRole = pov.hasRole(minterRole, caller);
+        // The day's count mirrors the contract's: reset lazily, on the
+        // first mint of a new UTC day, so the invariants compare like with
+        // like whatever timestamp a run ends on.
+        uint256 day = block.timestamp / 1 days;
+        if (day != ghostCurrentDay) {
+            ghostCurrentDay = day;
+            ghostDayMinted = 0;
+        }
 
         vm.startPrank(caller);
         try pov.mint(to) returns (uint256 tokenId) {
+            // The cap is read as it was at the mint: a later `setDailyCap`
+            // cannot turn a past mint into a violation.
+            ghostDayMinted++;
+            if (ghostDayMinted > ghostDailyCap) ghostCapViolations++;
             ghostTotalMinted++;
             if (heldRole) ghostVerifiedMints++;
             ghostBalanceOf[to]++;
@@ -281,6 +311,33 @@ contract ProofOfVisitHandler is Test {
         } catch {}
         vm.stopPrank();
     }
+
+    // ------------------------------------------------------------------
+    // Daily cap and time
+    // ------------------------------------------------------------------
+
+    function setDailyCap(uint256 callerSeed, uint256 capSeed) external {
+        address caller = _anyone(callerSeed);
+        // Zero pauses minting (the emergency brake); the rest open small
+        // caps so the runs work on both sides of the boundary, and now and
+        // then a wider one so the multi-token invariants keep their depth.
+        uint256 cap = (capSeed % 8 == 0) ? 0 : 1 + (capSeed % 30);
+        bool heldAdminRole = pov.hasRole(adminRole, caller);
+
+        vm.startPrank(caller);
+        try pov.setDailyCap(cap) {
+            if (!heldAdminRole) ghostCapChangesWithoutAdmin++;
+            ghostDailyCap = cap;
+        } catch {}
+        vm.stopPrank();
+    }
+
+    function advanceTime(uint256 jumpSeed) external {
+        // Forward only: a chain's time never runs backwards. Up to two
+        // days, so a run both stays inside a day and crosses UTC midnights,
+        // and the lazy day rollover is exercised against real boundaries.
+        vm.warp(block.timestamp + (jumpSeed % (2 days + 1)));
+    }
 }
 
 /// @notice Handler-based invariant tests for ProofOfVisit, written from
@@ -303,6 +360,11 @@ contract ProofOfVisitInvariantTest is Test {
         address admin = makeAddr("inv-admin");
         address minter = makeAddr("inv-minter");
         pov = new ProofOfVisit(admin, minter);
+        // A fresh deployment is paused (cap 0); open it the way the admin
+        // does on a real chain, so the runs mint for real until the fuzzer
+        // moves the cap itself (the handler mirrors the value it finds).
+        vm.prank(admin);
+        pov.setDailyCap(25);
         handler = new ProofOfVisitHandler(pov, admin, minter);
         adminRole = pov.DEFAULT_ADMIN_ROLE();
         minterRole = pov.MINTER_ROLE();
@@ -310,7 +372,7 @@ contract ProofOfVisitInvariantTest is Test {
         // Only the handler drives the contract, and only through the
         // functions below.
         targetContract(address(handler));
-        bytes4[] memory selectors = new bytes4[](8);
+        bytes4[] memory selectors = new bytes4[](10);
         selectors[0] = handler.mint.selector;
         selectors[1] = handler.attemptTransfer.selector;
         selectors[2] = handler.attemptApprovals.selector;
@@ -319,6 +381,8 @@ contract ProofOfVisitInvariantTest is Test {
         selectors[5] = handler.renounceRole.selector;
         selectors[6] = handler.setTokenURI.selector;
         selectors[7] = handler.setContractURI.selector;
+        selectors[8] = handler.setDailyCap.selector;
+        selectors[9] = handler.advanceTime.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         excludeContract(address(pov));
     }
@@ -402,6 +466,22 @@ contract ProofOfVisitInvariantTest is Test {
             // `tokenURI` answers for a minted token only.
             assertEq(pov.tokenURI(1), handler.ghostTokenUri(), "the metadata URI mirror");
         }
+    }
+
+    /// @notice The contract's count of the UTC day in progress matches the
+    /// handler's, the lazy rollover at each midnight included.
+    function invariant_theDaysMintedCountMatchesTheHandler() public view {
+        uint256 day = block.timestamp / 1 days;
+        uint256 expected = day == handler.ghostCurrentDay() ? handler.ghostDayMinted() : 0;
+        assertEq(pov.mintsToday(), expected, "the day's minted count matches the handler's");
+    }
+
+    /// @notice No mint ever happened past the day's cap in force at the
+    /// time, and only the admin ever changed the cap.
+    function invariant_theCapWasNeverPassedAndOnlyTheAdminChangedIt() public view {
+        assertEq(handler.ghostCapViolations(), 0, "no mint happened past the day's cap");
+        assertEq(handler.ghostCapChangesWithoutAdmin(), 0, "only the admin changed the daily cap");
+        assertEq(pov.dailyCap(), handler.ghostDailyCap(), "the daily cap mirror");
     }
 
     /// @notice No transfer ever moved a token and no approval ever existed.
