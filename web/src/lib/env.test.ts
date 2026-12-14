@@ -208,6 +208,9 @@ describe("parseEnv", () => {
       "IPFS://x",
       "HTTPS://example.test/token.json",
       "Ar://abc123",
+      " ipfs://bafybeigdyrzt",
+      "ipfs://bafybeigdyrzt ",
+      "\tipfs://bafybeigdyrzt",
     ];
     for (const uri of rejected) {
       const error = expectRejection({ POV_TOKEN_URI: uri }, "POV_TOKEN_URI");

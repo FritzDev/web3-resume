@@ -53,6 +53,15 @@ function unsetIfEmpty(value: unknown): unknown {
   return trimmed === "" ? undefined : trimmed;
 }
 
+/**
+ * Like `unsetIfEmpty` but keeps other values verbatim: the deploy script reads
+ * `POV_TOKEN_URI` untrimmed, so edge whitespace must stay visible to the check.
+ */
+function unsetIfBlank(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return value.trim() === "" ? undefined : value;
+}
+
 const optionalText = z.preprocess(unsetIfEmpty, z.string().min(1).optional());
 const optionalHttpUrl = z.preprocess(unsetIfEmpty, z.url({ protocol: /^https?$/ }).optional());
 /**
@@ -71,7 +80,7 @@ const optionalSiteUrl = z.preprocess(
     .optional(),
 );
 const optionalTokenUri = z.preprocess(
-  unsetIfEmpty,
+  unsetIfBlank,
   z.string().refine(isTokenUri, TOKEN_URI_MESSAGE).optional(),
 );
 /**
