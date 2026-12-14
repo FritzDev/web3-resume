@@ -110,6 +110,102 @@ contract DeployScriptTest is Test {
         _cleanup(dir);
     }
 
+    function test_aRecordedDeploymentWithAnUnusableBroadcastIsNotRedeployed() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("recorded-unusable");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        ProofOfVisit pov = _script._run(c, deploymentFile, _missingBroadcastFile(dir));
+        vm.writeFile(broadcastFile, _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // The record stands and the leftover broadcast is unusable: force is
+        // the only way past a recorded deployment.
+        vm.writeFile(broadcastFile, "not json");
+        vm.expectRevert(abi.encodeWithSelector(Deploy.DeploymentAlreadyRecorded.selector, deploymentFile));
+        _script._run(c, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
+    }
+
+    function test_finalizeRefusesAContractInTheWrongState() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("wrong-state");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+
+        // The broadcast names a real contract, and its arguments and receipt
+        // match, but the contract was deployed with another admin: recording
+        // it would describe a contract that does not exist.
+        ProofOfVisit other = new ProofOfVisit(makeAddr("other-admin"), makeAddr("other-minter"));
+        vm.writeFile(broadcastFile, _broadcastJson(other, c, _DEPLOY_TX, "0x2", _URI_TX));
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ScriptInputs.OperationCheckFailed.selector, "the admin does not hold DEFAULT_ADMIN_ROLE"
+            )
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
+    }
+
+    function test_finalizeRefusesEachWrongDeployedState() public {
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("wrong-states");
+        string memory deploymentFile = _deploymentFile(dir);
+        string memory broadcastFile = _broadcastFile(dir);
+        bytes32 adminRole;
+        bytes32 minterRole;
+
+        // The recorded minter does not hold MINTER_ROLE.
+        ProofOfVisit noMinter = new ProofOfVisit(c.admin, makeAddr("not-the-minter"));
+        vm.writeFile(broadcastFile, _broadcastJson(noMinter, c, _DEPLOY_TX, "0x2", _URI_TX));
+        vm.expectRevert(
+            abi.encodeWithSelector(ScriptInputs.OperationCheckFailed.selector, "the minter does not hold MINTER_ROLE")
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // The admin also holds MINTER_ROLE.
+        ProofOfVisit adminMints = new ProofOfVisit(c.admin, c.minter);
+        minterRole = adminMints.MINTER_ROLE();
+        vm.prank(c.admin);
+        adminMints.grantRole(minterRole, c.admin);
+        vm.writeFile(broadcastFile, _broadcastJson(adminMints, c, _DEPLOY_TX, "0x2", _URI_TX));
+        vm.expectRevert(
+            abi.encodeWithSelector(ScriptInputs.OperationCheckFailed.selector, "the admin must not hold MINTER_ROLE")
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // The minter also holds DEFAULT_ADMIN_ROLE.
+        ProofOfVisit minterAdmins = new ProofOfVisit(c.admin, c.minter);
+        adminRole = minterAdmins.DEFAULT_ADMIN_ROLE();
+        vm.prank(c.admin);
+        minterAdmins.grantRole(adminRole, c.minter);
+        vm.writeFile(broadcastFile, _broadcastJson(minterAdmins, c, _DEPLOY_TX, "0x2", _URI_TX));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ScriptInputs.OperationCheckFailed.selector, "the minter must not hold DEFAULT_ADMIN_ROLE"
+            )
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+
+        // A token was minted before the deployment was recorded.
+        ProofOfVisit minted = new ProofOfVisit(c.admin, c.minter);
+        vm.prank(c.minter);
+        minted.mint(makeAddr("early-visitor"));
+        vm.writeFile(broadcastFile, _broadcastJson(minted, c, _DEPLOY_TX, "0x2", _URI_TX));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ScriptInputs.OperationCheckFailed.selector, "tokens were minted before the deployment was recorded"
+            )
+        );
+        _script._run(c, deploymentFile, broadcastFile);
+
+        _cleanup(dir);
+    }
+
     function test_aRecordedDeploymentIsNotDeployedOverAgain() public {
         Deploy.Config memory c = _config();
         string memory dir = _freshDir("recorded");
@@ -391,6 +487,189 @@ contract DeployScriptTest is Test {
         Deploy.Config memory c = _config();
         string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
         _expectBroadcastProblem(_mutate(json, '"chain":31337', '"chain":999'), "chain does not match the RPC chain id");
+    }
+
+    function test_finalizeRefusesABroadcastWithoutACommit() public {
+        _group = "no-commit";
+        Deploy.Config memory c = _config();
+        string memory json = _deployedBroadcastJson(c, _DEPLOY_TX, "0x2", _URI_TX);
+        _expectBroadcastProblem(_mutate(json, '"commit":"a11ce00"', '"commit":""'), "no git commit recorded");
+    }
+
+    /// @dev Every field the broadcast reader validates has a refusal that
+    /// names it; removing or corrupting one field at a time keeps the others
+    /// valid so only the check under test fires.
+    function test_finalizeRefusesMalformedBroadcastFields() public {
+        _group = "broadcast-fields";
+        Deploy.Config memory c = _config();
+        string memory dir = _freshDir("broadcast-fields-source");
+        ProofOfVisit pov = _script._run(c, _deploymentFile(dir), _missingBroadcastFile(dir));
+        _cleanup(dir);
+        string memory json = _broadcastJson(pov, c, _DEPLOY_TX, "0x2", _URI_TX);
+        string memory addr = vm.toString(address(pov));
+        string memory adminText = vm.toString(c.admin);
+        string memory minterText = vm.toString(c.minter);
+        string memory zero = "0x0000000000000000000000000000000000000000";
+
+        _expectBroadcastProblem(_mutate(json, '"chain":31337,', ""), "chain does not match the RPC chain id");
+
+        string memory tx0Hash = string.concat('{"hash":"', _DEPLOY_TX, '"');
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat('"hash":"', _DEPLOY_TX, '","transactionType":"CREATE"'),
+                string.concat('"hash":"', _DEPLOY_TX, '","transactionType":"CALL"')
+            ),
+            "transactions[0] is not a deployment"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, string.concat(tx0Hash, ',"transactionType":"CREATE",'), string.concat(tx0Hash, ",")),
+            "transactions[0] is not a deployment"
+        );
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                '"transactionType":"CREATE","contractName":"ProofOfVisit"',
+                '"transactionType":"CREATE","contractName":"Other"'
+            ),
+            "transactions[0] did not deploy ProofOfVisit"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, '"transactionType":"CREATE","contractName":"ProofOfVisit",', '"transactionType":"CREATE",'),
+            "transactions[0] did not deploy ProofOfVisit"
+        );
+        string memory tx0Address = string.concat('"contractName":"ProofOfVisit","contractAddress":"', addr, '"');
+        _expectBroadcastProblem(
+            _mutate(json, tx0Address, string.concat('"contractName":"ProofOfVisit","contractAddress":"', zero, '"')),
+            "transactions[0] has no contract address"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, tx0Address, '"contractName":"ProofOfVisit","contractAddress":"0x00"'),
+            "transactions[0] has no contract address"
+        );
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat('"contractName":"ProofOfVisit","contractAddress":"', addr, '",'),
+                '"contractName":"ProofOfVisit",'
+            ),
+            "transactions[0] has no contract address"
+        );
+        _expectBroadcastProblem(_mutate(json, string.concat(tx0Hash, ","), "{"), "transactions[0] has no hash");
+
+        string memory tx0Args = string.concat('"arguments":["', adminText, '","', minterText, '"]');
+        _expectBroadcastProblem(
+            _mutate(json, tx0Args, string.concat('"arguments":["', zero, '","', minterText, '"]')),
+            "transactions[0] has no admin argument"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, tx0Args, string.concat('"arguments":["not-an-address","', minterText, '"]')),
+            "transactions[0] has no admin argument"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, tx0Args, string.concat('"arguments":["', adminText, '","', zero, '"]')),
+            "transactions[0] has no minter argument"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, tx0Args, string.concat('"arguments":["', adminText, '"]')),
+            "transactions[0] has no minter argument"
+        );
+
+        string memory receipt0Hash = string.concat('"transactionHash":"', _DEPLOY_TX, '"');
+        _expectBroadcastProblem(
+            _mutate(json, receipt0Hash, string.concat('"transactionHash":"', zero, '"')),
+            "receipts[0] does not match transactions[0]"
+        );
+        string memory receipt0Address =
+            string.concat('"transactionHash":"', _DEPLOY_TX, '","contractAddress":"', addr, '"');
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                receipt0Address,
+                string.concat('"transactionHash":"', _DEPLOY_TX, '","contractAddress":"', zero, '"')
+            ),
+            "receipts[0] does not match transactions[0]"
+        );
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat(receipt0Hash, ',"contractAddress":"', addr, '"'),
+                string.concat('"contractAddress":"', addr, '"')
+            ),
+            "receipts[0] does not match transactions[0]"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, string.concat('"blockNumber":"0x2",', receipt0Hash), receipt0Hash),
+            "the deployment receipt has no block number"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, '"blockNumber":"0x2"', '"blockNumber":"2"'), "the deployment receipt has no block number"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, '"blockNumber":"0x2"', '"blockNumber":"0xzz"'), "the deployment receipt has no block number"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, '"blockNumber":"0x2"', '"blockNumber":"0x0"'), "the deployment receipt has no block number"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, '"blockNumber":"0x2"', '"blockNumber":2'), "the deployment receipt has no block number"
+        );
+
+        string memory tx1Hash = string.concat('{"hash":"', _URI_TX, '"');
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat('"hash":"', _URI_TX, '","transactionType":"CALL"'),
+                string.concat('"hash":"', _URI_TX, '","transactionType":"CREATE"')
+            ),
+            "transactions[1] is not a call"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, string.concat(tx1Hash, ',"transactionType":"CALL",'), string.concat(tx1Hash, ",")),
+            "transactions[1] is not a call"
+        );
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                '"transactionType":"CALL","contractName":"ProofOfVisit"',
+                '"transactionType":"CALL","contractName":"Other"'
+            ),
+            "transactions[1] did not call ProofOfVisit"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, '"transactionType":"CALL","contractName":"ProofOfVisit",', '"transactionType":"CALL",'),
+            "transactions[1] did not call ProofOfVisit"
+        );
+        _expectBroadcastProblem(
+            _mutate(json, '"function":"setTokenURI(string)"', '"function":"grantRole(bytes32,address)"'),
+            "transactions[1] is not the setTokenURI call"
+        );
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                '"contractName":"ProofOfVisit","function":"setTokenURI(string)",',
+                '"contractName":"ProofOfVisit",'
+            ),
+            "transactions[1] is not the setTokenURI call"
+        );
+        _expectBroadcastProblem(
+            _mutate(
+                json,
+                string.concat('"function":"setTokenURI(string)","contractAddress":"', addr, '"'),
+                '"function":"setTokenURI(string)"'
+            ),
+            "transactions[1] did not call the deployed contract"
+        );
+        _expectBroadcastProblem(_mutate(json, string.concat(tx1Hash, ","), "{"), "transactions[1] has no hash");
+        string memory tx1Args = string.concat('"arguments":["', _URI, '"]');
+        _expectBroadcastProblem(_mutate(json, tx1Args, '"arguments":[""]'), "transactions[1] has no token URI argument");
+        _expectBroadcastProblem(_mutate(json, tx1Args, '"arguments":[]'), "transactions[1] has no token URI argument");
+        _expectBroadcastProblem(
+            _mutate(
+                json, string.concat(',{"status":"0x1","transactionHash":"', _URI_TX, '"}]}'), ',{"status":"0x1"}]}'
+            ),
+            "receipts[1] does not match transactions[1]"
+        );
     }
 
     function test_finalizeRefusesAMalformedBroadcastFile() public {
