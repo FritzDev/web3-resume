@@ -186,7 +186,12 @@ jobs:
       # gate's testFuzz_ prefix is a rule the suite has to keep.
       - name: Check parameterised tests are named testFuzz_
         run: |
-          perl -0777 -ne '
+          files=$(find test -name '*.sol' | wc -l | tr -d ' ')
+          if [ "$files" -eq 0 ]; then
+            echo "No Solidity test files found under test/" >&2
+            exit 1
+          fi
+          find test -name '*.sol' -print0 | xargs -0 perl -0777 -ne '
             while (/function\s+(test\w*)\s*\(([^)]*)\)/g) {
               my ($name, $sig) = ($1, $2);
               $sig =~ s{//[^\n]*}{}g;
@@ -197,7 +202,7 @@ jobs:
               }
             }
             END { exit($bad ? 1 : 0) }
-          ' $(find test -name '*.sol')
+          '
 
       # Fuzz and invariant tests are matched by function-name convention, not
       # contract name, so one added to a unit-test contract is excluded too.
