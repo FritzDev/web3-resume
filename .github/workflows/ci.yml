@@ -204,6 +204,27 @@ jobs:
             END { exit($bad ? 1 : 0) }
           '
 
+      # Script tests are excluded from the snapshot by contract-name suffix, so
+      # a test contract in a *.s.t.sol file has to end in ScriptTest (shared
+      # fixtures without test functions are exempt).
+      - name: Check script test contracts are named *ScriptTest
+        run: |
+          files=$(find test -name '*.s.t.sol' | wc -l | tr -d ' ')
+          if [ "$files" -eq 0 ]; then
+            echo "No script test files found under test/" >&2
+            exit 1
+          fi
+          find test -name '*.s.t.sol' -print0 | xargs -0 perl -0777 -ne '
+            while (/^\s*contract\s+(\w+)(.*?)(?=^\s*(?:abstract\s+)?contract\s|\z)/msg) {
+              my ($name, $body) = ($1, $2);
+              if ($body =~ /function\s+test\w*\s*\(/ && $name !~ /ScriptTest$/) {
+                print "$ARGV: contract $name has test functions but is not named *ScriptTest\n";
+                $bad = 1;
+              }
+            }
+            END { exit($bad ? 1 : 0) }
+          '
+
       # Fuzz and invariant tests are matched by function-name convention, not
       # contract name, so one added to a unit-test contract is excluded too.
       # Deployments and fork tests are excluded by contract: the former's gas

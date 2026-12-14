@@ -108,7 +108,9 @@ pushing; CI runs the same commands.
   out. Any test that takes parameters must therefore be named `testFuzz_...`
   (Foundry fuzzes every parameterised `test*` function, whatever its name)
   and an invariant `invariant_...`; CI fails on a parameterised `test*`
-  function without the `testFuzz_` prefix. Fuzz and invariant gas is
+  function without the `testFuzz_` prefix. CI likewise fails when a contract
+  with test functions in a `*.s.t.sol` file is not named `*ScriptTest`, since
+  the snapshot's exclusion is by that suffix. Fuzz and invariant gas is
   therefore not tracked in `.gas-snapshot`: read it per run with `forge test
   --gas-report --match-contract ProofOfVisitFuzzTest` or `--match-contract
   ProofOfVisitInvariantTest`.
