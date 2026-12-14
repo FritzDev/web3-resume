@@ -67,6 +67,49 @@ contract DeploymentsTest is Test {
         _cleanup(dir);
     }
 
+    /// @dev The scanner decodes a string before serde reads it, so it must know
+    /// every escape serde does: the control escapes and an escaped quote.
+    function test_parseDecodesControlEscapes() public {
+        string memory dir = _freshDir("escapes");
+        string memory path = string.concat(dir, "/31337.json");
+        vm.writeFile(path, _mutate(_validJson(31337, ""), '"name":"Test Chain"', '"name":"Na\\nme\\t\\r\\b\\f\\"x"'));
+
+        assertEq(Deployments.parseFile(vm, path).name, "Na\nme\t\r\x08\x0c\"x");
+
+        _cleanup(dir);
+    }
+
+    /// @dev A `\u` escape is decoded to the UTF-8 sequence it stands for, for
+    /// both the two-byte and the three-byte range, in either hex case.
+    function test_parseDecodesUnicodeEscapes() public {
+        string memory dir = _freshDir("unicode");
+        string memory path = string.concat(dir, "/31337.json");
+        vm.writeFile(path, _mutate(_validJson(31337, ""), '"name":"Test Chain"', '"name":"Caf\\u00e9 in \\u20AC"'));
+
+        assertEq(Deployments.parseFile(vm, path).name, unicode"Café in €");
+
+        _cleanup(dir);
+    }
+
+    /// @dev A real commit hash has letters in it: the check accepts lower-case
+    /// hex, not only digits.
+    function test_parseAcceptsAHexCommitWithLetters() public {
+        string memory dir = _freshDir("commit-letters");
+        string memory path = string.concat(dir, "/31337.json");
+        vm.writeFile(
+            path,
+            _mutate(
+                _validJson(31337, ""),
+                '"gitCommit":"0000000000000000000000000000000000000001"',
+                '"gitCommit":"0123456789abcdef0123456789abcdef01234567"'
+            )
+        );
+
+        assertEq(Deployments.parseFile(vm, path).gitCommit, "0123456789abcdef0123456789abcdef01234567");
+
+        _cleanup(dir);
+    }
+
     function test_malformedFileInDeploymentsMakesTheCheckFail() public {
         string memory dir = _freshDir("malformed");
         string memory path = string.concat(dir, "/999999.json");
@@ -76,6 +119,15 @@ contract DeploymentsTest is Test {
             abi.encodeWithSelector(Deployments.InvalidDeployment.selector, _absolute(path), "missing chainId")
         );
         this.checkAll(dir);
+
+        _cleanup(dir);
+    }
+
+    function test_checkAllCountsAValidFile() public {
+        string memory dir = _freshDir("check-all-valid");
+        vm.writeFile(string.concat(dir, "/31337.json"), _validJson(31337, ""));
+
+        assertEq(this.checkAll(dir), 1);
 
         _cleanup(dir);
     }
@@ -141,6 +193,15 @@ contract DeploymentsTest is Test {
         _expectInvalidFile("0.json", json, "chain id must be positive");
     }
 
+    /// @dev The path is checked before the file is read, so a path too short to
+    /// end in `.json` must fail the suffix check itself.
+    function test_rejectsShortDeploymentPath() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(Deployments.InvalidDeployment.selector, "x", "file name must be <chainId>.json")
+        );
+        this.parse("x");
+    }
+
     function test_rejectsBadTopLevelFields() public {
         _group = "top-level";
         string memory valid = _validJson(31337, "");
@@ -160,10 +221,30 @@ contract DeploymentsTest is Test {
         _expectInvalid(
             _mutate(
                 valid,
+                '"address":"0x0000000000000000000000000000000000000001"',
+                '"address":"0x000000000000000000000000000000000000000G"'
+            ),
+            "address is not a 0x-prefixed 40-hex address"
+        );
+        _expectInvalid(
+            _mutate(
+                valid,
                 '"transactionHash":"0x0000000000000000000000000000000000000000000000000000000000000001"',
                 '"transactionHash":"0x01"'
             ),
             "transactionHash is not a 0x-prefixed 32-byte hash"
+        );
+        _expectInvalid(
+            _mutate(
+                valid,
+                '"transactionHash":"0x0000000000000000000000000000000000000000000000000000000000000001"',
+                '"transactionHash":"0x000000000000000000000000000000000000000000000000000000000000000G"'
+            ),
+            "transactionHash is not a 0x-prefixed 32-byte hash"
+        );
+        _expectInvalid(
+            _mutate(valid, '"gitCommit":"0000000000000000000000000000000000000001"', '"gitCommit":"0x01"'),
+            "gitCommit is not a 40-character lowercase hex commit"
         );
         _expectInvalid(
             _mutate(
@@ -202,23 +283,123 @@ contract DeploymentsTest is Test {
         );
     }
 
+    /// @dev The scanner parses the whole file before serde, so each malformed
+    /// shape must fail closed on its own. The fixtures that start with `[` or a
+    /// stray scalar exercise the top-level branches the object fixtures miss,
+    /// and the nested ones sit where the key-count skip leaves them visible.
     function test_rejectsMalformedJson() public {
         _group = "malformed";
+        // No value at all, and a truncated object.
+        _expectInvalid("", "malformed JSON");
+        _expectInvalid("{", "malformed JSON");
+        // Object keys: non-string, missing colon, non-string value start.
+        _expectInvalid("{a:1}", "malformed JSON");
+        _expectInvalid('{"a" 1}', "malformed JSON");
+        _expectInvalid('{"a":}', "malformed JSON");
+        _expectInvalid('{"a":', "malformed JSON");
+        _expectInvalid('{"a":@}', "malformed JSON");
+        // Object values: stray bytes and truncation after a value.
+        _expectInvalid('{"a":1 x}', "malformed JSON");
+        _expectInvalid('{"a":1,}', "malformed JSON");
+        _expectInvalid('{"a":1', "malformed JSON");
+        _expectInvalid('{"a":1,', "malformed JSON");
+        // A malformed key after a good one is caught while counting keys.
+        _expectInvalid('{"a":1,b:2}', "malformed JSON");
+        _expectInvalid('{"a":1,"b" 2}', "malformed JSON");
+        // Arrays, which the format does not use but the scanner still walks.
+        _expectInvalid("[", "malformed JSON");
+        _expectInvalid("[1", "malformed JSON");
+        _expectInvalid("[1,]", "malformed JSON");
+        _expectInvalid("[1 x]", "malformed JSON");
+        _expectInvalid("[@]", "malformed JSON");
         _expectInvalid('{"a":[}', "malformed JSON");
         _expectInvalid('{"a":[1}', "malformed JSON");
         _expectInvalid('{"a":[1', "malformed JSON");
-        _expectInvalid('{"a":}', "malformed JSON");
-        _expectInvalid('{"a":', "malformed JSON");
+        _expectInvalid('{"a":[1,2}', "malformed JSON");
+        _expectInvalid('{"a":[1,2] "b":3}', "malformed JSON");
+        _expectInvalid('{"a":[1,]}', "malformed JSON");
+        // A stray element inside a nested array is only seen by the recursion:
+        // skipping the array for the key count balances its brackets first.
+        _expectInvalid('{"a":[1,@]}', "malformed JSON");
+        // The same shapes nested inside an object: the key count scans the
+        // object first, so a missing colon or a non-string key is rejected
+        // there; inside an array it is the recursion that sees them.
+        _expectInvalid('{"a":{"name" 1}}', "malformed JSON");
+        _expectInvalid('{"a":{1:2}}', "malformed JSON");
+        _expectInvalid('{"a":{"name":"x",}}', "malformed JSON");
+        _expectInvalid('{"a":[{"name" 1}]}', "malformed JSON");
+        // Strings: the backslash at the buffer's end, and a `\u` escape that is
+        // cut short or holds a non-hex digit.
         _expectInvalid('{"name":"abc\\', "malformed JSON");
+        _expectInvalid('{"name":"abc', "malformed JSON");
+        _expectInvalid('{"a":"\\u12"}', "malformed JSON");
+        _expectInvalid('{"a":["\\u12"]}', "malformed JSON");
+        _expectInvalid('{"a":"\\uZZZZ"}', "malformed JSON");
+    }
+
+    /// @dev The format is an object with no arrays, but the scanner still walks
+    /// any container it meets before the schema gets a say.
+    function test_rejectsUnexpectedJsonShapes() public {
+        _group = "shapes";
+        string memory valid = _validJson(31337, "");
+
+        _expectInvalid("{}", "missing chainId");
+        _expectInvalid("[]", "missing chainId");
+        _expectInvalid("[1]", "missing chainId");
+        _expectInvalid("[[]]", "missing chainId");
+        _expectInvalid(
+            _mutate(valid, '"name":"Test Chain"', '"name":"Test Chain","tags":["a",[1,2],[],{"x":1}]'),
+            "unknown field: tags"
+        );
+        // Empty containers met by the recursion, not only at the top level.
+        _expectInvalid(
+            _mutate(valid, '"name":"Test Chain"', '"name":"Test Chain","tags":[{},[]]'), "unknown field: tags"
+        );
+        // An empty rest after each metadata prefix is not a metadata URI.
+        _expectInvalid(
+            _mutate(
+                valid,
+                '"tokenUri":"ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"',
+                '"tokenUri":"ipfs://"'
+            ),
+            "tokenUri must start with ipfs://, https:// or ar://"
+        );
+        _expectInvalid(
+            _mutate(
+                valid,
+                '"tokenUri":"ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"',
+                '"tokenUri":"ar://"'
+            ),
+            "tokenUri must start with ipfs://, https:// or ar://"
+        );
     }
 
     function test_rejectsDuplicateKeys() public {
         _group = "duplicates";
         string memory valid = _validJson(31337, "");
+        string memory currency = '"nativeCurrency":{"name":"Ether","symbol":"ETH","decimals":18}';
+        string memory explorer = '"explorer":{"name":"Test Explorer","url":"https://explorer.test"}';
 
         _expectInvalid(_validJson(31337, ',"chainId":31337'), "duplicate key: chainId");
         _expectInvalid(_mutate(valid, '"name":"Test Chain"', '"name":"Test Chain","name":123'), "duplicate key: name");
         _expectInvalid(_mutate(valid, '"name":"Ether"', '"name":"Ether","name":"Ether"'), "duplicate key: name");
+        // A duplicate inside a nested object counts like a top-level one.
+        _expectInvalid(
+            _mutate(valid, currency, '"nativeCurrency":{"name":"Ether","name":"Ether","symbol":"ETH","decimals":18}'),
+            "duplicate key: name"
+        );
+        _expectInvalid(
+            _mutate(
+                valid,
+                explorer,
+                '"explorer":{"name":"Test Explorer","url":"https://explorer.test","url":"https://explorer.test"}'
+            ),
+            "duplicate key: url"
+        );
+        // An object inside an array is a nested object too.
+        _expectInvalid(
+            _mutate(valid, '"name":"Test Chain"', '"name":"Test Chain","tags":[{"a":1,"a":2}]'), "duplicate key: a"
+        );
     }
 
     function test_rejectsBadOptionalFields() public {
@@ -266,6 +447,7 @@ contract DeploymentsTest is Test {
             _mutate(valid, currency, '"nativeCurrency":{"name":1,"symbol":"ETH","decimals":18}'),
             "nativeCurrency.name must be a JSON string"
         );
+        _expectInvalid(_mutate(valid, currency, '"nativeCurrency":{}'), "missing nativeCurrency.name");
     }
 
     function test_rejectsBadExplorer() public {
@@ -295,8 +477,8 @@ contract DeploymentsTest is Test {
 
     /// @dev `vm.expectRevert` only sees a revert one call frame down, so the
     /// library calls under test are reached through these helpers.
-    function checkAll(string memory dir) external view {
-        Deployments.checkAll(vm, dir);
+    function checkAll(string memory dir) external view returns (uint256) {
+        return Deployments.checkAll(vm, dir);
     }
 
     function parse(string memory path) external view returns (Deployments.Deployment memory) {
