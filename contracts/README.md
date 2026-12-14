@@ -46,8 +46,8 @@ Run them from `contracts/`.
 | `FOUNDRY_PROFILE=invariant forge test --match-contract ProofOfVisitInvariantTest` | The invariant suite at the CI profile's runs and depth (600 runs × depth 200) |
 | `FOUNDRY_PROFILE=ci-deep forge test --match-contract ProofOfVisitInvariantTest` | A deeper local invariant soak (2000 runs × depth 500), too slow for CI |
 | `NEXT_PUBLIC_POV_CHAIN_IDS=<ids> RPC_URL_<chainId>=<url> forge test --match-contract ProofOfVisitForkTest` | Deploy and claim on forks of the configured chains; a chain without its `RPC_URL_<chainId>` set is skipped with a message naming the variable |
-| `forge snapshot --no-match-contract "DeploymentsTest\|ProofOfVisitFuzzTest\|ProofOfVisitInvariantTest\|ProofOfVisitForkTest"` | Write `.gas-snapshot`, after an intended gas change |
-| `forge snapshot --check --no-match-contract "DeploymentsTest\|ProofOfVisitFuzzTest\|ProofOfVisitInvariantTest\|ProofOfVisitForkTest"` | Fail if any contract test's gas differs from `.gas-snapshot` |
+| `forge snapshot --no-match-test "^(testFuzz\|invariant)" --no-match-contract "DeploymentsTest\|ProofOfVisitForkTest"` | Write `.gas-snapshot`, after an intended gas change |
+| `forge snapshot --check --no-match-test "^(testFuzz\|invariant)" --no-match-contract "DeploymentsTest\|ProofOfVisitForkTest"` | Fail if any contract test's gas differs from `.gas-snapshot` |
 | `./scripts/check-coverage.sh` | Fail unless `src/` is 100% lines and branches |
 | `.venv/bin/slither .` | Static analysis, failing at medium and above |
 | `forge fmt --check` | Formatting (CI fails on a diff; `forge fmt` fixes it) |
@@ -93,14 +93,23 @@ pushing; CI runs the same commands.
   whole project, so it is a last resort and the pull request must justify it;
   never lower the bar for a whole file.
 - **Gas.** `.gas-snapshot` is committed and
-  `forge snapshot --check --no-match-contract "DeploymentsTest|ProofOfVisitFuzzTest|ProofOfVisitInvariantTest|ProofOfVisitForkTest"`
+  `forge snapshot --check --no-match-test "^(testFuzz|invariant)" --no-match-contract "DeploymentsTest|ProofOfVisitForkTest"`
   fails when a contract test's gas changes. Run the same command without
   `--check` and commit the file with the intended change, so the difference
-  is visible in the pull request. The excluded suites are the ones whose gas
+  is visible in the pull request. The tests left out are the ones whose gas
   can never be reproducible: the deployment check's tests read directories
-  with absolute paths, so their gas follows the checkout path, and the fuzz,
-  invariant and fork suites run random or remote inputs, so their gas follows
-  the seed and the chain.
+  with absolute paths, so their gas follows the checkout path; fuzz and
+  invariant tests run random inputs, so their gas follows the seed; and the
+  fork tests follow the remote chain. Fuzz and invariant tests are matched by
+  their `testFuzz`/`invariant` function prefix rather than by contract name,
+  so a fuzz test added to a unit-test contract is still left out. Any test
+  that takes parameters must therefore be named `testFuzz_...` (Foundry
+  fuzzes every parameterised `test*` function, whatever its name) and an
+  invariant `invariant_...`; CI fails on a parameterised `test*` function
+  without the `testFuzz_` prefix. Fuzz and invariant gas is therefore not
+  tracked in `.gas-snapshot`: read it per run with `forge test --gas-report
+  --match-contract ProofOfVisitFuzzTest` or `--match-contract
+  ProofOfVisitInvariantTest`.
 - **Size.** `forge build --sizes` fails when a runtime contract exceeds the
   24 KB EIP-170 limit.
 
@@ -121,7 +130,8 @@ tests, looking for the cases the unit tests did not think of.
   256, so a toolchain upgrade cannot lower the bar); a local soak raises them
   without editing the file: `FOUNDRY_FUZZ_RUNS=100000 forge test
   --match-contract ProofOfVisitFuzzTest`. The fuzz seed is not pinned, so these
-  tests are excluded from `.gas-snapshot`.
+  tests are excluded from `.gas-snapshot` and their gas is read per run rather
+  than tracked (see [Gates CI enforces](#gates-ci-enforces)).
 - **Invariants.** A handler (`ProofOfVisitHandler`) is the only caller the
   fuzzer drives: it mints, tries transfers and approvals, grants, revokes
   and renounces roles, and sets the URIs, from random actors of a bounded

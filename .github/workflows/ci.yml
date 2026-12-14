@@ -182,8 +182,34 @@ jobs:
       - name: Invariant tests at the CI profile
         run: FOUNDRY_PROFILE=invariant forge test --match-contract ProofOfVisitInvariantTest -vvv
 
+      # Foundry fuzzes any parameterised test* function, so the snapshot
+      # gate's testFuzz_ prefix is a rule the suite has to keep.
+      - name: Check parameterised tests are named testFuzz_
+        run: |
+          files=$(find test -name '*.sol' | wc -l | tr -d ' ')
+          if [ "$files" -eq 0 ]; then
+            echo "No Solidity test files found under test/" >&2
+            exit 1
+          fi
+          find test -name '*.sol' -print0 | xargs -0 perl -0777 -ne '
+            while (/function\s+(test\w*)\s*\(([^)]*)\)/g) {
+              my ($name, $sig) = ($1, $2);
+              $sig =~ s{//[^\n]*}{}g;
+              $sig =~ s/\s+//g;
+              if ($sig ne "" && $name !~ /^testFuzz_/) {
+                print "$ARGV: $name takes parameters but is not named testFuzz_\n";
+                $bad = 1;
+              }
+            }
+            END { exit($bad ? 1 : 0) }
+          '
+
+      # Fuzz and invariant tests are matched by function-name convention, not
+      # contract name, so one added to a unit-test contract is excluded too.
+      # Deployments and fork tests are excluded by contract: the former's gas
+      # follows the checkout path, the latter's the remote chain.
       - name: Check the gas snapshot
-        run: forge snapshot --check --no-match-contract "DeploymentsTest|ProofOfVisitFuzzTest|ProofOfVisitInvariantTest|ProofOfVisitForkTest"
+        run: forge snapshot --check --no-match-test "^(testFuzz|invariant)" --no-match-contract "DeploymentsTest|ProofOfVisitForkTest"
 
       - name: Check deployments
         run: forge script script/CheckDeployments.s.sol:CheckDeployments
