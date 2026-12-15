@@ -38,6 +38,8 @@ export class MemoryAbuseStore implements AbuseStore {
   private readonly quotas = new Map<string, { bucket: number; count: number }>();
   /** Chain id → UTC day → the day's mint count. */
   private readonly daily = new Map<number, Map<string, number>>();
+  /** Chain id → UTC day → the tokens of the day's taken, unreleased units. */
+  private readonly mintUnits = new Map<number, Map<string, Set<string>>>();
   /** `${wallet}:${chainId}` → the holder's token and expiry, Unix seconds. */
   private readonly pending = new Map<string, { token: string; expiresAt: number }>();
 
@@ -95,34 +97,49 @@ export class MemoryAbuseStore implements AbuseStore {
     requireNonNegativeInteger("limit", limit);
     const nowMs = this.now();
     const day = utcDay(nowMs);
+    const token = randomToken();
     const days = this.daysFor(chainId);
     const count = (days.get(day) ?? 0) + 1;
+    if (count > limit) {
+      // A refused take never counts and holds no unit to give back: the
+      // token is never recorded, so releasing this handle is a no-op.
+      return {
+        allowed: false,
+        remaining: 0,
+        resetAt: nextUtcMidnight(nowMs),
+        chainId,
+        day,
+        token,
+      };
+    }
     days.set(day, count);
+    this.unitsFor(chainId, day).add(token);
     return {
-      allowed: count <= limit,
+      allowed: true,
       remaining: Math.max(0, limit - count),
       resetAt: nextUtcMidnight(nowMs),
-      // The handle of the taken unit, like the Upstash key's UTC date.
+      // The handle of the taken unit, like the Upstash set's token.
       chainId,
       day,
+      token,
     };
   }
 
   async releaseMintQuota(mint: MintQuota): Promise<void> {
     requirePositiveInteger("chainId", mint.chainId);
     requireUtcDay(mint.day);
-    // DECR's semantics, on the day's counter the take was counted in: a
-    // counter that does not exist (a release after the day rolled over, or
-    // without a matching consume) is left alone, never created.
+    // Single-use: only the take's own token can give the unit back, and the
+    // day's counter is only decremented while above zero. A release whose
+    // day rolled over, or without a matching consume, touches nothing.
+    const units = this.mintUnits.get(mint.chainId)?.get(mint.day);
+    if (units === undefined || !units.delete(mint.token)) {
+      return;
+    }
     const days = this.daily.get(mint.chainId);
-    if (days === undefined) {
-      return;
+    const count = days?.get(mint.day) ?? 0;
+    if (days !== undefined && count > 0) {
+      days.set(mint.day, count - 1);
     }
-    const count = days.get(mint.day);
-    if (count === undefined) {
-      return;
-    }
-    days.set(mint.day, count - 1);
   }
 
   /** The chain's per-day counters, created on first use. */
@@ -133,6 +150,21 @@ export class MemoryAbuseStore implements AbuseStore {
       this.daily.set(chainId, days);
     }
     return days;
+  }
+
+  /** The day's taken-unit tokens, created on first use. */
+  private unitsFor(chainId: number, day: string): Set<string> {
+    let days = this.mintUnits.get(chainId);
+    if (days === undefined) {
+      days = new Map();
+      this.mintUnits.set(chainId, days);
+    }
+    let units = days.get(day);
+    if (units === undefined) {
+      units = new Set();
+      days.set(day, units);
+    }
+    return units;
   }
 
   async acquirePending(

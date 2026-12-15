@@ -75,16 +75,41 @@ describe("UpstashAbuseStore", () => {
 
   it("gives back a mint unit with one decrement of the day's key", async () => {
     const mint = await store.consumeMintQuota(88882, 100);
+    const evalsBefore = redis.commands.filter(
+      (command) => command === "eval pov:mint:88882:2026-12-15",
+    ).length;
 
     await store.releaseMintQuota(mint);
 
     expect(redis.data.get("pov:mint:88882:2026-12-15")?.value).toBe("0");
-    // One atomic decrement-only script, never a bare DECR (which would plant
-    // a key without a TTL) or a client-side exists-then-decr pair.
+    // One atomic give-back script, never a bare DECR (which would plant a
+    // key without a TTL) or a client-side srem-then-decr pair.
     expect(
-      redis.commands.filter((command) => command === "eval pov:mint:88882:2026-12-15"),
-    ).toHaveLength(1);
+      redis.commands.filter((command) => command === "eval pov:mint:88882:2026-12-15").length,
+    ).toBe(evalsBefore + 1);
     expect(redis.commands.some((command) => command.startsWith("decr "))).toBe(false);
+  });
+
+  it("releases exactly one unit per handle, however often it is released", async () => {
+    const mint = await store.consumeMintQuota(88882, 100);
+
+    await store.releaseMintQuota(mint);
+    await store.releaseMintQuota(mint);
+
+    // The second release consumed no token and decremented nothing: the
+    // counter never drops below zero.
+    expect(redis.data.get("pov:mint:88882:2026-12-15")?.value).toBe("0");
+    expect(redis.data.has("pov:mint:88882:2026-12-16")).toBe(false);
+  });
+
+  it("does not count a refused take", async () => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await store.consumeMintQuota(88882, 3);
+    }
+
+    // Three takes counted; the two refusals were given straight back inside
+    // the take script, so the counter never passes the cap.
+    expect(redis.data.get("pov:mint:88882:2026-12-15")?.value).toBe("3");
   });
 
   it("a release after midnight never touches the next day's counter", async () => {
@@ -102,7 +127,7 @@ describe("UpstashAbuseStore", () => {
   });
 
   it("a release without a matching consume plants no counter", async () => {
-    await store.releaseMintQuota({ chainId: 88882, day: "2026-12-15" });
+    await store.releaseMintQuota({ chainId: 88882, day: "2026-12-15", token: "f".repeat(32) });
     expect(redis.data.has("pov:mint:88882:2026-12-15")).toBe(false);
 
     // The day's first consume still creates the counter with its TTL: a
@@ -113,6 +138,7 @@ describe("UpstashAbuseStore", () => {
       resetAt: NEXT_MIDNIGHT,
       chainId: 88882,
       day: "2026-12-15",
+      token: expect.any(String),
     });
     expect(redis.data.get("pov:mint:88882:2026-12-15")?.expiresAtMs).toBe(
       NOW + 2 * 24 * 60 * 60 * 1000,
@@ -129,10 +155,10 @@ describe("UpstashAbuseStore", () => {
       nowMs += 2 * 60 * 1000;
       return set(key, value, opts);
     };
-    const pipeline = lateRedis.pipeline.bind(lateRedis);
-    lateRedis.pipeline = () => {
+    const runScript = lateRedis.eval.bind(lateRedis);
+    lateRedis.eval = (script, keys, args) => {
       nowMs += 2 * 60 * 1000;
-      return pipeline();
+      return runScript(script, keys, args);
     };
     const lateStore = new UpstashAbuseStore(lateRedis as unknown as Redis, {
       now: () => nowMs,
@@ -202,12 +228,12 @@ describe("UpstashAbuseStore", () => {
   it("validates its inputs before any round trip", async () => {
     await expect(store.acquirePending("0xnope", 88882, 300)).rejects.toThrow(RangeError);
     await expect(store.consumeMintQuota(0, 3)).rejects.toThrow(RangeError);
-    await expect(store.releaseMintQuota({ chainId: 0, day: "2026-12-15" })).rejects.toThrow(
-      RangeError,
-    );
-    await expect(store.releaseMintQuota({ chainId: 88882, day: "15-12-2026" })).rejects.toThrow(
-      RangeError,
-    );
+    await expect(
+      store.releaseMintQuota({ chainId: 0, day: "2026-12-15", token: "f".repeat(32) }),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      store.releaseMintQuota({ chainId: 88882, day: "15-12-2026", token: "f".repeat(32) }),
+    ).rejects.toThrow(RangeError);
     await expect(store.consumeQuota("", 3, 60)).rejects.toThrow(RangeError);
 
     expect(redis.commands).toEqual([]);

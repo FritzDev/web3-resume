@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimIpKey } from "./ip";
 import { MemoryAbuseStore } from "./memory";
 import { FakeRedis } from "./testing";
-import type { AbuseStore, PendingClaim } from "./types";
+import type { AbuseStore, MintQuota, PendingClaim } from "./types";
 import { UpstashAbuseStore } from "./upstash";
 
 /**
@@ -163,6 +163,7 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
       resetAt: NEXT_MIDNIGHT,
       chainId: 88882,
       day: "2026-12-15",
+      token: expect.any(String),
     });
     await store.consumeMintQuota(88882, 3);
     expect(await store.consumeMintQuota(88882, 3)).toEqual({
@@ -171,6 +172,7 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
       resetAt: NEXT_MIDNIGHT,
       chainId: 88882,
       day: "2026-12-15",
+      token: expect.any(String),
     });
     expect(await store.consumeMintQuota(88882, 3)).toEqual({
       allowed: false,
@@ -178,6 +180,7 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
       resetAt: NEXT_MIDNIGHT,
       chainId: 88882,
       day: "2026-12-15",
+      token: expect.any(String),
     });
   });
 
@@ -194,6 +197,7 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
       resetAt: Date.UTC(2026, 11, 17) / 1000,
       chainId: 88882,
       day: "2026-12-16",
+      token: expect.any(String),
     });
   });
 
@@ -215,6 +219,28 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
       resetAt: NEXT_MIDNIGHT,
       chainId: 88882,
       day: "2026-12-15",
+      token: expect.any(String),
+    });
+  });
+
+  it("does not let refusals spend the day's count", async () => {
+    const taken: MintQuota[] = [];
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const decision = await store.consumeMintQuota(88882, 3);
+      expect(decision.allowed).toBe(attempt < 3);
+      taken.push(decision);
+    }
+
+    // Three takes happened; the two refusals counted nothing, so releasing
+    // one taken unit frees a slot for the next visitor.
+    await store.releaseMintQuota(taken[2] as MintQuota);
+    expect(await store.consumeMintQuota(88882, 3)).toEqual({
+      allowed: true,
+      remaining: 0,
+      resetAt: NEXT_MIDNIGHT,
+      chainId: 88882,
+      day: "2026-12-15",
+      token: expect.any(String),
     });
   });
 
@@ -234,8 +260,35 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
       resetAt: NEXT_MIDNIGHT,
       chainId: 88882,
       day: "2026-12-15",
+      token: expect.any(String),
     });
     expect((await store.consumeMintQuota(88882, 3)).allowed).toBe(false);
+  });
+
+  it("gives back exactly one unit, however often the handle is released", async () => {
+    const mint = await store.consumeMintQuota(88882, 1);
+    await store.releaseMintQuota(mint);
+
+    // A duplicate release (a catch and a finally, a retry after a timeout)
+    // consumes nothing: the counter never drops below zero, so the
+    // allowance is not inflated.
+    await store.releaseMintQuota(mint);
+    expect(await store.consumeMintQuota(88882, 1)).toEqual({
+      allowed: true,
+      remaining: 0,
+      resetAt: NEXT_MIDNIGHT,
+      chainId: 88882,
+      day: "2026-12-15",
+      token: expect.any(String),
+    });
+  });
+
+  it("keeps concurrent mint takes inside the cap", async () => {
+    const takes = await Promise.all(
+      Array.from({ length: 6 }, () => store.consumeMintQuota(88882, 3)),
+    );
+
+    expect(takes.filter((decision) => decision.allowed)).toHaveLength(3);
   });
 
   it("gives a unit back only to the day it was counted in", async () => {
@@ -252,11 +305,12 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
       resetAt: Date.UTC(2026, 11, 17) / 1000,
       chainId: 88882,
       day: "2026-12-16",
+      token: expect.any(String),
     });
   });
 
   it("ignores a release whose day has no counter", async () => {
-    await store.releaseMintQuota({ chainId: 88882, day: "2026-12-15" });
+    await store.releaseMintQuota({ chainId: 88882, day: "2026-12-15", token: "f".repeat(32) });
 
     // Nothing was planted: the day's first consume gets the full allowance.
     expect(await store.consumeMintQuota(88882, 1)).toEqual(
@@ -330,12 +384,12 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
     await expect(store.consumeMintQuota(0, 3)).rejects.toThrow(RangeError);
     await expect(store.consumeMintQuota(-1, 3)).rejects.toThrow(RangeError);
     await expect(store.consumeMintQuota(88882, -1)).rejects.toThrow(RangeError);
-    await expect(store.releaseMintQuota({ chainId: 0, day: "2026-12-15" })).rejects.toThrow(
-      RangeError,
-    );
-    await expect(store.releaseMintQuota({ chainId: 88882, day: "15-12-2026" })).rejects.toThrow(
-      RangeError,
-    );
+    await expect(
+      store.releaseMintQuota({ chainId: 0, day: "2026-12-15", token: "f".repeat(32) }),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      store.releaseMintQuota({ chainId: 88882, day: "15-12-2026", token: "f".repeat(32) }),
+    ).rejects.toThrow(RangeError);
 
     await expect(store.acquirePending("0xnope", 88882, 300)).rejects.toThrow(RangeError);
     await expect(store.acquirePending(WALLET, 0, 300)).rejects.toThrow(RangeError);

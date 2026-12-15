@@ -42,14 +42,18 @@ export type PendingClaim = {
 /**
  * Ownership handle of one unit taken from a chain's daily mint allowance,
  * like `PendingClaim` for the pending lock. Passing it back to
- * `releaseMintQuota` is the only way to give the unit back, so a release can
- * only ever touch the day's counter the take was counted in — never the
- * counter of whatever day the release happens to land on.
+ * `releaseMintQuota` is the only way to give the unit back, and it works
+ * exactly once: the release consumes the handle's token, so a second release
+ * of the same handle — or one built by hand — changes nothing. The day is the
+ * one the take was counted in, never whatever day the release lands on; a
+ * handle from a refused take holds no unit at all.
  */
 export type MintQuota = {
   chainId: number;
   /** The UTC calendar day (`YYYY-MM-DD`) the unit was counted in. */
   day: string;
+  /** Random token of this taken unit; the browser never sees it. */
+  token: string;
 };
 
 export interface AbuseStore {
@@ -74,9 +78,9 @@ export interface AbuseStore {
    * Take one unit from a chain's daily mint allowance, which resets at 00:00
    * UTC. The contract holds the same cap (`setDailyCap`, counted per UTC day):
    * this count stops offering claims first, the contract is the last word. A
-   * `limit` of 0 pauses claims. The decision carries the `MintQuota` handle
-   * of the taken unit, for `releaseMintQuota` if the mint turns out not to
-   * happen.
+   * `limit` of 0 pauses claims. A refused take never counts and holds no
+   * unit; an allowed one carries its `MintQuota` handle, for
+   * `releaseMintQuota` if the mint turns out not to happen.
    */
   consumeMintQuota(chainId: number, limit: number): Promise<QuotaDecision & MintQuota>;
 
@@ -84,8 +88,9 @@ export interface AbuseStore {
    * Give back one unit of the chain's daily mint allowance after a taken unit
    * turned out not to be used — the mint was never sent or its transaction
    * reverted — so failed mints cannot spend the day's count. Pass the
-   * `MintQuota` the paired consume returned: a release after midnight, or one
-   * without a matching consume, touches nothing. The contract's own cap
+   * `MintQuota` the paired consume returned: the release consumes the
+   * handle's token, so it works exactly once and a release after midnight,
+   * or without a matching consume, touches nothing. The contract's own cap
    * remains the last word either way.
    */
   releaseMintQuota(mint: MintQuota): Promise<void>;

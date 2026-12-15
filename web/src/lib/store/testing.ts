@@ -1,24 +1,28 @@
-import { RELEASE_MINT_SCRIPT, RELEASE_PENDING_SCRIPT } from "./upstash";
+import { CONSUME_MINT_SCRIPT, RELEASE_MINT_SCRIPT, RELEASE_PENDING_SCRIPT } from "./upstash";
 
 /**
  * An in-memory stand-in for the Upstash Redis REST client, for the unit tests
  * of `UpstashAbuseStore` — no network, no secrets.
  *
  * It implements exactly the commands the store and `@upstash/ratelimit` use
- * (SET with NX/EX, GETDEL, INCR, EVAL) with the same atomicity as a Redis
- * server: every command reads and writes in one synchronous step, after an
- * `await` that lets concurrent calls interleave *between* commands. A store
- * that spread one logical step over two commands would fail the concurrency
+ * (SET with NX/EX, GETDEL, EVAL) with the same atomicity as a Redis server:
+ * every command reads and writes in one synchronous step, after an `await`
+ * that lets concurrent calls interleave *between* commands. A store that
+ * spread one logical step over two commands would fail the concurrency
  * tests; a real Redis would fail it the same way, only harder to see.
  */
 
 type Entry = { value: string; expiresAtMs: number };
+/** A Redis set: its members and the expiry of the whole set. */
+type SetEntry = { members: Set<string>; expiresAtMs: number };
 
 /** The expiry of an entry without a TTL. */
 const NO_EXPIRY = 0;
 
 export class FakeRedis {
   readonly data = new Map<string, Entry>();
+  /** Redis sets (the mint units' tokens), beside the string entries. */
+  readonly sets = new Map<string, SetEntry>();
   /** Every command, in order, as `name key` — to assert call shapes. */
   readonly commands: string[] = [];
 
@@ -30,6 +34,19 @@ export class FakeRedis {
     }
     if (entry.expiresAtMs !== NO_EXPIRY && entry.expiresAtMs <= Date.now()) {
       this.data.delete(key);
+      return undefined;
+    }
+    return entry;
+  }
+
+  /** `living`, for sets. */
+  private livingSet(key: string): SetEntry | undefined {
+    const entry = this.sets.get(key);
+    if (entry === undefined) {
+      return undefined;
+    }
+    if (entry.expiresAtMs !== NO_EXPIRY && entry.expiresAtMs <= Date.now()) {
+      this.sets.delete(key);
       return undefined;
     }
     return entry;
@@ -77,16 +94,54 @@ export class FakeRedis {
       }
       return 0;
     }
-    if (script === RELEASE_MINT_SCRIPT) {
-      // The mint-quota release: DECR only an existing key, keeping its TTL,
-      // exactly as the store's decrement-only script does.
-      const entry = this.living(key);
+    if (script === CONSUME_MINT_SCRIPT) {
+      // The mint take-or-refuse: SET NX EX creates the day's counter with
+      // its TTL once, INCR counts the take, and a take above the limit is
+      // given straight back — it never counts, and its token is never
+      // recorded, exactly as the store's script does.
+      const [ttlSeconds = 1, limit = 0, token = ""] = args as [number, number, string];
+      const unitsKey = keys[1] ?? "";
+      let entry = this.living(key);
       if (entry === undefined) {
+        entry = { value: "0", expiresAtMs: Date.now() + ttlSeconds * 1000 };
+        this.data.set(key, entry);
+      }
+      const count = Number(entry.value) + 1;
+      if (count > limit) {
+        // Given straight back, like the script's DECR: the refusal returns
+        // the counter it restored.
+        return [count - 1, 0];
+      }
+      this.data.set(key, { value: String(count), expiresAtMs: entry.expiresAtMs });
+      let units = this.livingSet(unitsKey);
+      if (units === undefined) {
+        units = { members: new Set(), expiresAtMs: NO_EXPIRY };
+        this.sets.set(unitsKey, units);
+      }
+      units.members.add(token);
+      // The script's EXPIRE: every allowed take keeps the set at the same
+      // two-day TTL as its counter.
+      units.expiresAtMs = Date.now() + ttlSeconds * 1000;
+      return [count, 1];
+    }
+    if (script === RELEASE_MINT_SCRIPT) {
+      // The single-use give-back: it counts only when it consumes its
+      // unit's token (SREM), and decrements only a counter above zero.
+      const [token = ""] = args as [string];
+      const units = this.livingSet(keys[1] ?? "");
+      if (units === undefined || !units.members.delete(token)) {
         return 0;
       }
-      const count = Number(entry.value) - 1;
-      this.data.set(key, { value: String(count), expiresAtMs: entry.expiresAtMs });
-      return count;
+      const entry = this.living(key);
+      const count = entry === undefined ? 0 : Number(entry.value);
+      if (count <= 0) {
+        return 0;
+      }
+      this.data.set(key, {
+        value: String(count - 1),
+        expiresAtMs: entry?.expiresAtMs ?? NO_EXPIRY,
+      });
+      return count - 1;
     }
     if (script.includes('redis.call("INCRBY"')) {
       // The fixed-window limit script of @upstash/ratelimit 2.2.4: one
@@ -102,47 +157,5 @@ export class FakeRedis {
       return [count, tokens];
     }
     throw new Error(`FakeRedis has no implementation for this script: ${script.slice(0, 60)}`);
-  }
-
-  pipeline() {
-    const redis = this;
-    const steps: Array<() => unknown> = [];
-    const chain = {
-      set(key: string, value: string, opts?: { ex?: number; nx?: boolean }) {
-        steps.push(() => {
-          redis.commands.push(`set ${key}`);
-          const existing = redis.living(key);
-          if (opts?.nx === true && existing !== undefined) {
-            return null;
-          }
-          redis.data.set(key, {
-            value,
-            expiresAtMs: opts?.ex === undefined ? NO_EXPIRY : Date.now() + opts.ex * 1000,
-          });
-          return "OK";
-        });
-        return chain;
-      },
-      incr(key: string) {
-        steps.push(() => {
-          redis.commands.push(`incr ${key}`);
-          const entry = redis.living(key);
-          const value = entry === undefined ? 0 : Number(entry.value);
-          const count = value + 1;
-          // INCR keeps the key's TTL, exactly as Redis does.
-          redis.data.set(key, {
-            value: String(count),
-            expiresAtMs: entry?.expiresAtMs ?? NO_EXPIRY,
-          });
-          return count;
-        });
-        return chain;
-      },
-      async exec(): Promise<unknown[]> {
-        await null;
-        return steps.map((step) => step());
-      },
-    };
-    return chain;
   }
 }

@@ -17,6 +17,8 @@ import type { AbuseStore, IssuedNonce, MintQuota, PendingClaim, QuotaDecision } 
 const QUOTA_PREFIX = "pov:quota";
 const NONCE_PREFIX = "pov:nonce";
 const MINT_PREFIX = "pov:mint";
+/** Day-scoped sets of the taken units' tokens, one per chain. */
+const MINT_UNIT_PREFIX = "pov:mint-unit";
 const PENDING_PREFIX = "pov:pending";
 
 /**
@@ -36,17 +38,36 @@ end
 return 0`;
 
 /**
- * Decrement-only: a release must never create a counter. A bare DECR on a
- * missing key — a release whose day rolled over, or one without a matching
- * consume — would plant it at -1 with no TTL, and the next consume's SET NX
- * could then never install the TTL: the counter would stay in Redis forever
- * and that day would allow one mint over its cap. One atomic script, like
- * the pending lock's compare-and-delete.
+ * Single-use give-back, one atomic script like the pending lock's
+ * compare-and-delete. The release counts only when it consumes its unit's
+ * token (SREM), so the same handle released twice — or one built by hand —
+ * changes nothing; and a release can never create or underflow a counter: it
+ * decrements only an existing counter above zero, so a release whose day
+ * rolled over, or without a matching consume, plants no key without a TTL.
  */
-export const RELEASE_MINT_SCRIPT = `if redis.call("exists", KEYS[1]) == 1 then
-	return redis.call("decr", KEYS[1])
+export const RELEASE_MINT_SCRIPT = `if redis.call("srem", KEYS[2], ARGV[1]) == 1 then
+	local count = tonumber(redis.call("get", KEYS[1]) or "0")
+	if count > 0 then
+		return redis.call("decr", KEYS[1])
+	end
 end
 return 0`;
+
+/**
+ * Take-or-refuse, atomically: the day's counter is created with its TTL (SET
+ * NX EX, once), the take is counted (INCR), and a take above the limit is
+ * given straight back (DECR) so refusals never count. An allowed take records
+ * its unit's token in the day's set (SADD, kept at the same two-day TTL) —
+ * the token `RELEASE_MINT_SCRIPT` consumes, once.
+ */
+export const CONSUME_MINT_SCRIPT = `redis.call("set", KEYS[1], "0", "ex", ARGV[1], "nx")
+local count = redis.call("incr", KEYS[1])
+if count > tonumber(ARGV[2]) then
+	return {redis.call("decr", KEYS[1]), 0}
+end
+redis.call("sadd", KEYS[2], ARGV[3])
+redis.call("expire", KEYS[2], ARGV[1])
+return {count, 1}`;
 
 export type UpstashAbuseStoreOptions = {
   /** Injectable clock, in milliseconds since the epoch, for tests. */
@@ -56,10 +77,11 @@ export type UpstashAbuseStoreOptions = {
 /**
  * `AbuseStore` over Upstash Redis, shared by every serverless instance.
  *
- * Each operation is one atomic Redis step (GETDEL, SET with NX, INCR, or the
- * fixed-window script of `@upstash/ratelimit`), so concurrent requests can
- * never both win. Errors surface to the caller: abuse checks fail closed, so
- * a Redis outage stops the route instead of un-limiting it.
+ * Each operation is one atomic Redis step (GETDEL, SET with NX, or one of
+ * the three Lua scripts — the fixed window of `@upstash/ratelimit`, the mint
+ * take-or-refuse, the mint give-back), so concurrent requests can never both
+ * win. Errors surface to the caller: abuse checks fail closed, so a Redis
+ * outage stops the route instead of un-limiting it.
  */
 export class UpstashAbuseStore implements AbuseStore {
   private readonly redis: Redis;
@@ -132,33 +154,37 @@ export class UpstashAbuseStore implements AbuseStore {
     // arrives just after 00:00 UTC must not report a reset one day late.
     const nowMs = this.now();
     const day = utcDay(nowMs);
-    const key = mintKey(chainId, day);
-    // SET with NX and EX creates the day's counter and its TTL in one atomic
-    // command, so a crash can never leave a counter without a TTL; INCR is
-    // atomic on its own, and the UTC date in the key makes the day roll over.
-    const results = await this.redis
-      .pipeline()
-      .set(key, "0", { ex: MINT_TTL_SECONDS, nx: true })
-      .incr(key)
-      .exec();
-    const count = results[1] ?? 0;
+    const token = randomToken();
+    // One atomic take-or-refuse: concurrent takes can never both win the last
+    // unit, and a refused take is given straight back, so it never counts.
+    const result = await this.redis.eval(
+      CONSUME_MINT_SCRIPT,
+      [mintKey(chainId, day), mintUnitKey(chainId, day)],
+      [MINT_TTL_SECONDS, limit, token],
+    );
+    const [count = 0, allowed = 0] = result as [number, number];
     return {
-      allowed: count <= limit,
+      allowed: allowed === 1,
       remaining: Math.max(0, limit - count),
       resetAt: nextUtcMidnight(nowMs),
-      // The handle of the taken unit: a release may only give this day's
-      // counter its unit back, never whatever day the release lands on.
+      // The handle of the taken unit. On refusal the token was never
+      // stored, so releasing it is a no-op: nothing was taken.
       chainId,
       day,
+      token,
     };
   }
 
   async releaseMintQuota(mint: MintQuota): Promise<void> {
     requirePositiveInteger("chainId", mint.chainId);
     requireUtcDay(mint.day);
-    // Decrement-only, so a release whose day rolled over — or one without a
-    // matching consume — can never plant a counter without a TTL.
-    await this.redis.eval(RELEASE_MINT_SCRIPT, [mintKey(mint.chainId, mint.day)], []);
+    // Single-use: only the take's own token can give the unit back, and the
+    // counter is only decremented while above zero.
+    await this.redis.eval(
+      RELEASE_MINT_SCRIPT,
+      [mintKey(mint.chainId, mint.day), mintUnitKey(mint.chainId, mint.day)],
+      [mint.token],
+    );
   }
 
   async acquirePending(
@@ -197,4 +223,8 @@ function pendingKey(wallet: string, chainId: number): string {
 
 function mintKey(chainId: number, day: string): string {
   return `${MINT_PREFIX}:${chainId}:${day}`;
+}
+
+function mintUnitKey(chainId: number, day: string): string {
+  return `${MINT_UNIT_PREFIX}:${chainId}:${day}`;
 }

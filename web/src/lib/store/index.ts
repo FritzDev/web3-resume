@@ -19,6 +19,7 @@ export type {
   QuotaDecision,
 } from "./types";
 export {
+  CONSUME_MINT_SCRIPT,
   RELEASE_MINT_SCRIPT,
   RELEASE_PENDING_SCRIPT,
   UpstashAbuseStore,
