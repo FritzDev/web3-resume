@@ -66,6 +66,15 @@ export interface AbuseStore {
   consumeMintQuota(chainId: number, limit: number): Promise<QuotaDecision>;
 
   /**
+   * Give back one unit of the chain's daily mint allowance after a taken unit
+   * turned out not to be used — the mint was never sent or its transaction
+   * reverted — so failed mints cannot spend the day's count. Pairs with a
+   * `consumeMintQuota` of the same UTC day; the contract's own cap remains
+   * the last word either way.
+   */
+  releaseMintQuota(chainId: number): Promise<void>;
+
+  /**
    * Acquire the pending lock for a wallet and chain, or `null` when a claim
    * is already pending. The lock expires after `ttlSeconds`, so a crashed flow
    * cannot hold the wallet hostage.

@@ -208,6 +208,23 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
     });
   });
 
+  it("gives back a mint unit that was taken but not used", async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await store.consumeMintQuota(88882, 3);
+    }
+
+    // The third attempt's mint is never sent or reverts: the route gives its
+    // unit back, so a failed mint does not spend the day's count.
+    await store.releaseMintQuota(88882);
+
+    expect(await store.consumeMintQuota(88882, 3)).toEqual({
+      allowed: true,
+      remaining: 0,
+      resetAt: NEXT_MIDNIGHT,
+    });
+    expect((await store.consumeMintQuota(88882, 3)).allowed).toBe(false);
+  });
+
   it("holds one pending claim per wallet and chain", async () => {
     const pending = await store.acquirePending(WALLET, 88882, 300);
     expect(pending).toEqual({ wallet: WALLET, chainId: 88882, token: expect.any(String) });
@@ -274,6 +291,7 @@ describe.each(Object.entries(STORE_FACTORIES))("abuse store (%s)", (_name, makeS
     await expect(store.consumeMintQuota(0, 3)).rejects.toThrow(RangeError);
     await expect(store.consumeMintQuota(-1, 3)).rejects.toThrow(RangeError);
     await expect(store.consumeMintQuota(88882, -1)).rejects.toThrow(RangeError);
+    await expect(store.releaseMintQuota(0)).rejects.toThrow(RangeError);
 
     await expect(store.acquirePending("0xnope", 88882, 300)).rejects.toThrow(RangeError);
     await expect(store.acquirePending(WALLET, 0, 300)).rejects.toThrow(RangeError);

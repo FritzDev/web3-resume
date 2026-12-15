@@ -72,6 +72,59 @@ describe("UpstashAbuseStore", () => {
     expect(redis.data.get(key)?.expiresAtMs).toBe(ttl);
   });
 
+  it("gives back a mint unit with one DECR on the day's key", async () => {
+    await store.consumeMintQuota(88882, 100);
+
+    await store.releaseMintQuota(88882);
+
+    expect(redis.data.get("pov:mint:88882:2026-12-15")?.value).toBe("0");
+    expect(redis.commands.filter((command) => command.startsWith("decr "))).toHaveLength(1);
+  });
+
+  it("reads the clock once, before the round trip it reports times from", async () => {
+    // A response that arrives just after 00:00 UTC must not move the day the
+    // call belongs to: the times the store reports are the times it acted on.
+    let nowMs = Date.UTC(2026, 11, 15, 23, 59, 0);
+    const lateRedis = new FakeRedis();
+    const set = lateRedis.set.bind(lateRedis);
+    lateRedis.set = (key, value, opts) => {
+      nowMs += 2 * 60 * 1000;
+      return set(key, value, opts);
+    };
+    const pipeline = lateRedis.pipeline.bind(lateRedis);
+    lateRedis.pipeline = () => {
+      nowMs += 2 * 60 * 1000;
+      return pipeline();
+    };
+    const lateStore = new UpstashAbuseStore(lateRedis as unknown as Redis, {
+      now: () => nowMs,
+    });
+
+    const { expiresAt } = await lateStore.issueNonce(600);
+    expect(expiresAt).toBe(Date.UTC(2026, 11, 15, 23, 59, 0) / 1000 + 600);
+
+    nowMs = Date.UTC(2026, 11, 15, 23, 59, 0);
+    const decision = await lateStore.consumeMintQuota(88882, 100);
+    expect(decision.resetAt).toBe(Date.UTC(2026, 11, 16) / 1000);
+    expect([...lateRedis.data.keys()].filter((key) => key.startsWith("pov:mint:"))).toEqual([
+      "pov:mint:88882:2026-12-15",
+    ]);
+  });
+
+  it("sets a fixed window's TTL on the first hit only, like Upstash's script", async () => {
+    await store.consumeQuota(claimIpKey("203.0.113.7"), 3, 3600);
+    const key = [...redis.data.keys()][0] ?? "";
+    const ttl = redis.data.get(key)?.expiresAtMs;
+
+    // A later hit in the same window advances the clock; if the fake
+    // refreshed the TTL (real Upstash never does), the expiry would move.
+    vi.setSystemTime(NOW + 60 * 1000);
+    await store.consumeQuota(claimIpKey("203.0.113.7"), 3, 3600);
+
+    expect(redis.data.get(key)?.value).toBe("2");
+    expect(redis.data.get(key)?.expiresAtMs).toBe(ttl);
+  });
+
   it("starts a new day counter on a new UTC day", async () => {
     await store.consumeMintQuota(88882, 100);
     vi.setSystemTime(Date.UTC(2026, 11, 16, 0, 0, 1));
@@ -111,6 +164,7 @@ describe("UpstashAbuseStore", () => {
   it("validates its inputs before any round trip", async () => {
     await expect(store.acquirePending("0xnope", 88882, 300)).rejects.toThrow(RangeError);
     await expect(store.consumeMintQuota(0, 3)).rejects.toThrow(RangeError);
+    await expect(store.releaseMintQuota(0)).rejects.toThrow(RangeError);
     await expect(store.consumeQuota("", 3, 60)).rejects.toThrow(RangeError);
 
     expect(redis.commands).toEqual([]);

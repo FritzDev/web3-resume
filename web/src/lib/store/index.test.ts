@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { EnvValidationError } from "@/lib/env";
 import { abuseStoreFromEnv } from "./index";
 import { MemoryAbuseStore } from "./memory";
@@ -11,20 +11,22 @@ const REDIS_TOKEN = "test-token";
 describe("abuseStoreFromEnv", () => {
   it("falls back to the in-memory store when no Upstash variable is set", () => {
     expect(abuseStoreFromEnv({})).toBeInstanceOf(MemoryAbuseStore);
-    expect(abuseStoreFromEnv({}, "development")).toBeInstanceOf(MemoryAbuseStore);
   });
 
-  it("warns when production runs without Upstash, and only then", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("keeps a local production build (`pnpm start`, the e2e run) on the memory store", () => {
+    expect(abuseStoreFromEnv({ NODE_ENV: "production" })).toBeInstanceOf(MemoryAbuseStore);
+  });
 
-    abuseStoreFromEnv({}, "development");
-    expect(warn).not.toHaveBeenCalled();
-
-    abuseStoreFromEnv({}, "production");
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toContain("Upstash");
-
-    warn.mockRestore();
+  it("refuses a Vercel production deployment without Upstash, instead of warning", () => {
+    try {
+      abuseStoreFromEnv({ VERCEL_ENV: "production" });
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      const rejection = error as EnvValidationError;
+      expect(rejection.issues.map((issue) => issue.variable)).toContain("UPSTASH_REDIS_REST_URL");
+      return;
+    }
+    throw new Error("expected a production deployment without Upstash to be refused");
   });
 
   it("uses the Upstash store when both variables are set", () => {

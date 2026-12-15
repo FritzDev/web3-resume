@@ -24,14 +24,15 @@ export {
  * cannot stop a claim route from enforcing its limits.
  *
  * Both variables set: Upstash, whose counters are shared by every serverless
- * instance. Neither: the in-memory store of local dev and tests — a
- * production deployment is warned, because its limits would hold per instance
- * only. One without the other is refused: half a credential must fail loudly,
- * not silently fall back to the store with no shared state.
+ * instance. Neither: the in-memory store of local dev, tests and a local
+ * `pnpm start` — a Vercel production deployment refuses instead, because
+ * there the per-IP, pending-lock and daily-cap checks would hold per instance
+ * only, and a nonce issued by one instance would be unknown to the next. One
+ * without the other is refused: half a credential must fail loudly, not
+ * silently fall back to the store with no shared state.
  */
 export function abuseStoreFromEnv(
   source: Record<string, string | undefined> = process.env,
-  nodeEnv: string | undefined = process.env.NODE_ENV,
 ): AbuseStore {
   const issues: EnvIssue[] = [];
   const url = readUpstashVariable(source, "UPSTASH_REDIS_REST_URL", issues);
@@ -52,10 +53,16 @@ export function abuseStoreFromEnv(
     ]);
   }
 
-  if (nodeEnv === "production") {
-    console.warn(
-      "[store] No Upstash Redis configured: using the in-memory store, whose rate limits hold per server instance only.",
-    );
+  // The same gate `parseE2EMockWalletFlag` uses: only Vercel's own production
+  // deployments are caught, never a local `pnpm start` or the e2e run.
+  if (source.VERCEL_ENV === "production") {
+    throw new EnvValidationError([
+      {
+        variable: "UPSTASH_REDIS_REST_URL",
+        reason:
+          "and UPSTASH_REDIS_REST_TOKEN are required on a production deployment: without them the rate limits would hold per server instance only",
+      },
+    ]);
   }
   return new MemoryAbuseStore();
 }

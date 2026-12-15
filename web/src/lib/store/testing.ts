@@ -5,7 +5,7 @@ import { RELEASE_PENDING_SCRIPT } from "./upstash";
  * of `UpstashAbuseStore` — no network, no secrets.
  *
  * It implements exactly the commands the store and `@upstash/ratelimit` use
- * (SET with NX/EX, GETDEL, INCR, EVAL) with the same atomicity as a Redis
+ * (SET with NX/EX, GETDEL, INCR, DECR, EVAL) with the same atomicity as a Redis
  * server: every command reads and writes in one synchronous step, after an
  * `await` that lets concurrent calls interleave *between* commands. A store
  * that spread one logical step over two commands would fail the concurrency
@@ -64,6 +64,20 @@ export class FakeRedis {
     return entry.value;
   }
 
+  async decr(key: string): Promise<number> {
+    await null;
+    this.commands.push(`decr ${key}`);
+    const entry = this.living(key);
+    // DECR keeps the key's TTL, exactly as Redis does, and a missing key
+    // starts from zero.
+    const count = (entry === undefined ? 0 : Number(entry.value)) - 1;
+    this.data.set(key, {
+      value: String(count),
+      expiresAtMs: entry?.expiresAtMs ?? NO_EXPIRY,
+    });
+    return count;
+  }
+
   async eval(script: string, keys: string[], args: unknown[]): Promise<unknown> {
     await null;
     const [key = ""] = keys;
@@ -83,7 +97,11 @@ export class FakeRedis {
       const [tokens = 0, windowMs = 1, incrementBy = 1] = args as number[];
       const entry = this.living(key);
       const count = (entry === undefined ? 0 : Number(entry.value)) + incrementBy;
-      this.data.set(key, { value: String(count), expiresAtMs: Date.now() + windowMs });
+      this.data.set(key, {
+        value: String(count),
+        expiresAtMs:
+          count === incrementBy ? Date.now() + windowMs : (entry?.expiresAtMs ?? NO_EXPIRY),
+      });
       return [count, tokens];
     }
     throw new Error(`FakeRedis has no implementation for this script: ${script.slice(0, 60)}`);

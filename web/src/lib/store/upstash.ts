@@ -60,9 +60,12 @@ export class UpstashAbuseStore implements AbuseStore {
 
   async issueNonce(ttlSeconds: number): Promise<IssuedNonce> {
     requirePositiveInteger("ttlSeconds", ttlSeconds);
+    // The clock is read once, before the round trip: the expiry reported is
+    // the one Redis applies, even if the response arrives late.
+    const nowMs = this.now();
     const nonce = randomToken();
     await this.redis.set(`${NONCE_PREFIX}:${nonce}`, "1", { ex: ttlSeconds });
-    return { nonce, expiresAt: Math.floor(this.now() / 1000) + ttlSeconds };
+    return { nonce, expiresAt: Math.floor(nowMs / 1000) + ttlSeconds };
   }
 
   async consumeNonce(nonce: string): Promise<boolean> {
@@ -110,7 +113,11 @@ export class UpstashAbuseStore implements AbuseStore {
   async consumeMintQuota(chainId: number, limit: number): Promise<QuotaDecision> {
     requirePositiveInteger("chainId", chainId);
     requireNonNegativeInteger("limit", limit);
-    const day = utcDay(this.now());
+    // The clock is read once, before the round trip, so the day the call is
+    // counted in is the day the visitor actually made it: a response that
+    // arrives just after 00:00 UTC must not report a reset one day late.
+    const nowMs = this.now();
+    const day = utcDay(nowMs);
     const key = `${MINT_PREFIX}:${chainId}:${day}`;
     // SET with NX and EX creates the day's counter and its TTL in one atomic
     // command, so a crash can never leave a counter without a TTL; INCR is
@@ -124,8 +131,16 @@ export class UpstashAbuseStore implements AbuseStore {
     return {
       allowed: count <= limit,
       remaining: Math.max(0, limit - count),
-      resetAt: nextUtcMidnight(this.now()),
+      resetAt: nextUtcMidnight(nowMs),
     };
+  }
+
+  async releaseMintQuota(chainId: number): Promise<void> {
+    requirePositiveInteger("chainId", chainId);
+    // DECR is INCR's mirror and one atomic command. It pairs with a consume
+    // of the same UTC day — a route takes and gives back within one request —
+    // and on a key missing for the day it starts from zero, as Redis does.
+    await this.redis.decr(`${MINT_PREFIX}:${chainId}:${utcDay(this.now())}`);
   }
 
   async acquirePending(

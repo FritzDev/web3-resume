@@ -104,6 +104,16 @@ export class MemoryAbuseStore implements AbuseStore {
     };
   }
 
+  async releaseMintQuota(chainId: number): Promise<void> {
+    requirePositiveInteger("chainId", chainId);
+    // The same day key as `consumeMintQuota`, and DECR's semantics: a chain
+    // with no counter for the day starts from zero, like a missing Redis key.
+    const day = utcDay(this.now());
+    const entry = this.daily.get(chainId);
+    const current = entry === undefined || entry.day !== day ? 0 : entry.count;
+    this.daily.set(chainId, { day, count: current - 1 });
+  }
+
   async acquirePending(
     wallet: string,
     chainId: number,
