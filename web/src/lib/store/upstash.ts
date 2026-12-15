@@ -6,11 +6,12 @@ import {
   requireNonNegativeInteger,
   requirePositiveInteger,
   requireQuotaKey,
+  requireUtcDay,
   requireWallet,
   TOKEN_PATTERN,
   utcDay,
 } from "./shared";
-import type { AbuseStore, IssuedNonce, PendingClaim, QuotaDecision } from "./types";
+import type { AbuseStore, IssuedNonce, MintQuota, PendingClaim, QuotaDecision } from "./types";
 
 /** Key prefixes, one capability each, so the key spaces cannot overlap. */
 const QUOTA_PREFIX = "pov:quota";
@@ -31,6 +32,19 @@ const MINT_TTL_SECONDS = 2 * 24 * 60 * 60;
  */
 export const RELEASE_PENDING_SCRIPT = `if redis.call("get", KEYS[1]) == ARGV[1] then
 	return redis.call("del", KEYS[1])
+end
+return 0`;
+
+/**
+ * Decrement-only: a release must never create a counter. A bare DECR on a
+ * missing key — a release whose day rolled over, or one without a matching
+ * consume — would plant it at -1 with no TTL, and the next consume's SET NX
+ * could then never install the TTL: the counter would stay in Redis forever
+ * and that day would allow one mint over its cap. One atomic script, like
+ * the pending lock's compare-and-delete.
+ */
+export const RELEASE_MINT_SCRIPT = `if redis.call("exists", KEYS[1]) == 1 then
+	return redis.call("decr", KEYS[1])
 end
 return 0`;
 
@@ -110,7 +124,7 @@ export class UpstashAbuseStore implements AbuseStore {
     return limiter;
   }
 
-  async consumeMintQuota(chainId: number, limit: number): Promise<QuotaDecision> {
+  async consumeMintQuota(chainId: number, limit: number): Promise<QuotaDecision & MintQuota> {
     requirePositiveInteger("chainId", chainId);
     requireNonNegativeInteger("limit", limit);
     // The clock is read once, before the round trip, so the day the call is
@@ -118,7 +132,7 @@ export class UpstashAbuseStore implements AbuseStore {
     // arrives just after 00:00 UTC must not report a reset one day late.
     const nowMs = this.now();
     const day = utcDay(nowMs);
-    const key = `${MINT_PREFIX}:${chainId}:${day}`;
+    const key = mintKey(chainId, day);
     // SET with NX and EX creates the day's counter and its TTL in one atomic
     // command, so a crash can never leave a counter without a TTL; INCR is
     // atomic on its own, and the UTC date in the key makes the day roll over.
@@ -132,15 +146,19 @@ export class UpstashAbuseStore implements AbuseStore {
       allowed: count <= limit,
       remaining: Math.max(0, limit - count),
       resetAt: nextUtcMidnight(nowMs),
+      // The handle of the taken unit: a release may only give this day's
+      // counter its unit back, never whatever day the release lands on.
+      chainId,
+      day,
     };
   }
 
-  async releaseMintQuota(chainId: number): Promise<void> {
-    requirePositiveInteger("chainId", chainId);
-    // DECR is INCR's mirror and one atomic command. It pairs with a consume
-    // of the same UTC day — a route takes and gives back within one request —
-    // and on a key missing for the day it starts from zero, as Redis does.
-    await this.redis.decr(`${MINT_PREFIX}:${chainId}:${utcDay(this.now())}`);
+  async releaseMintQuota(mint: MintQuota): Promise<void> {
+    requirePositiveInteger("chainId", mint.chainId);
+    requireUtcDay(mint.day);
+    // Decrement-only, so a release whose day rolled over — or one without a
+    // matching consume — can never plant a counter without a TTL.
+    await this.redis.eval(RELEASE_MINT_SCRIPT, [mintKey(mint.chainId, mint.day)], []);
   }
 
   async acquirePending(
@@ -175,4 +193,8 @@ export class UpstashAbuseStore implements AbuseStore {
 
 function pendingKey(wallet: string, chainId: number): string {
   return `${PENDING_PREFIX}:${wallet.toLowerCase()}:${chainId}`;
+}
+
+function mintKey(chainId: number, day: string): string {
+  return `${MINT_PREFIX}:${chainId}:${day}`;
 }

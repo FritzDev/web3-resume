@@ -50,6 +50,15 @@ export function utcDay(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
+/** The shape `utcDay` produces, and the only day a `MintQuota` may carry. */
+const UTC_DAY_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+export function requireUtcDay(day: string): void {
+  if (typeof day !== "string" || !UTC_DAY_PATTERN.test(day)) {
+    throw new RangeError("day must be a UTC calendar day in YYYY-MM-DD form");
+  }
+}
+
 /** Unix seconds of the next 00:00 UTC. */
 export function nextUtcMidnight(nowMs: number): number {
   const now = new Date(nowMs);

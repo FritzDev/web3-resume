@@ -6,6 +6,7 @@ import { UpstashAbuseStore } from "./upstash";
 
 /** Dec 15 2026, 12:30 UTC. */
 const NOW = Date.UTC(2026, 11, 15, 12, 30, 0);
+const NEXT_MIDNIGHT = Date.UTC(2026, 11, 16) / 1000;
 const WALLET = `0x${"ab".repeat(20)}`;
 
 describe("UpstashAbuseStore", () => {
@@ -72,13 +73,50 @@ describe("UpstashAbuseStore", () => {
     expect(redis.data.get(key)?.expiresAtMs).toBe(ttl);
   });
 
-  it("gives back a mint unit with one DECR on the day's key", async () => {
-    await store.consumeMintQuota(88882, 100);
+  it("gives back a mint unit with one decrement of the day's key", async () => {
+    const mint = await store.consumeMintQuota(88882, 100);
 
-    await store.releaseMintQuota(88882);
+    await store.releaseMintQuota(mint);
 
     expect(redis.data.get("pov:mint:88882:2026-12-15")?.value).toBe("0");
-    expect(redis.commands.filter((command) => command.startsWith("decr "))).toHaveLength(1);
+    // One atomic decrement-only script, never a bare DECR (which would plant
+    // a key without a TTL) or a client-side exists-then-decr pair.
+    expect(
+      redis.commands.filter((command) => command === "eval pov:mint:88882:2026-12-15"),
+    ).toHaveLength(1);
+    expect(redis.commands.some((command) => command.startsWith("decr "))).toBe(false);
+  });
+
+  it("a release after midnight never touches the next day's counter", async () => {
+    const mint = await store.consumeMintQuota(88882, 100);
+    const ttl = redis.data.get("pov:mint:88882:2026-12-15")?.expiresAtMs;
+
+    // The relay reverts just after 00:00 UTC: the release must give the old
+    // day's counter its unit back and plant nothing on the new day.
+    vi.setSystemTime(Date.UTC(2026, 11, 16, 0, 0, 3));
+    await store.releaseMintQuota(mint);
+
+    expect(redis.data.get("pov:mint:88882:2026-12-15")?.value).toBe("0");
+    expect(redis.data.get("pov:mint:88882:2026-12-15")?.expiresAtMs).toBe(ttl);
+    expect(redis.data.has("pov:mint:88882:2026-12-16")).toBe(false);
+  });
+
+  it("a release without a matching consume plants no counter", async () => {
+    await store.releaseMintQuota({ chainId: 88882, day: "2026-12-15" });
+    expect(redis.data.has("pov:mint:88882:2026-12-15")).toBe(false);
+
+    // The day's first consume still creates the counter with its TTL: a
+    // stray release must not be able to block the SET NX that installs it.
+    expect(await store.consumeMintQuota(88882, 100)).toEqual({
+      allowed: true,
+      remaining: 99,
+      resetAt: NEXT_MIDNIGHT,
+      chainId: 88882,
+      day: "2026-12-15",
+    });
+    expect(redis.data.get("pov:mint:88882:2026-12-15")?.expiresAtMs).toBe(
+      NOW + 2 * 24 * 60 * 60 * 1000,
+    );
   });
 
   it("reads the clock once, before the round trip it reports times from", async () => {
@@ -164,7 +202,12 @@ describe("UpstashAbuseStore", () => {
   it("validates its inputs before any round trip", async () => {
     await expect(store.acquirePending("0xnope", 88882, 300)).rejects.toThrow(RangeError);
     await expect(store.consumeMintQuota(0, 3)).rejects.toThrow(RangeError);
-    await expect(store.releaseMintQuota(0)).rejects.toThrow(RangeError);
+    await expect(store.releaseMintQuota({ chainId: 0, day: "2026-12-15" })).rejects.toThrow(
+      RangeError,
+    );
+    await expect(store.releaseMintQuota({ chainId: 88882, day: "15-12-2026" })).rejects.toThrow(
+      RangeError,
+    );
     await expect(store.consumeQuota("", 3, 60)).rejects.toThrow(RangeError);
 
     expect(redis.commands).toEqual([]);

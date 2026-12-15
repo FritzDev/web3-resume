@@ -4,11 +4,12 @@ import {
   requireNonNegativeInteger,
   requirePositiveInteger,
   requireQuotaKey,
+  requireUtcDay,
   requireWallet,
   TOKEN_PATTERN,
   utcDay,
 } from "./shared";
-import type { AbuseStore, IssuedNonce, PendingClaim, QuotaDecision } from "./types";
+import type { AbuseStore, IssuedNonce, MintQuota, PendingClaim, QuotaDecision } from "./types";
 
 export type MemoryAbuseStoreOptions = {
   /**
@@ -35,8 +36,8 @@ export class MemoryAbuseStore implements AbuseStore {
   private readonly nonces = new Map<string, number>();
   /** `${key}:${windowMs}` → the count of the window's current bucket. */
   private readonly quotas = new Map<string, { bucket: number; count: number }>();
-  /** Chain id → the count of the current UTC day. */
-  private readonly daily = new Map<number, { day: string; count: number }>();
+  /** Chain id → UTC day → the day's mint count. */
+  private readonly daily = new Map<number, Map<string, number>>();
   /** `${wallet}:${chainId}` → the holder's token and expiry, Unix seconds. */
   private readonly pending = new Map<string, { token: string; expiresAt: number }>();
 
@@ -89,29 +90,49 @@ export class MemoryAbuseStore implements AbuseStore {
     };
   }
 
-  async consumeMintQuota(chainId: number, limit: number): Promise<QuotaDecision> {
+  async consumeMintQuota(chainId: number, limit: number): Promise<QuotaDecision & MintQuota> {
     requirePositiveInteger("chainId", chainId);
     requireNonNegativeInteger("limit", limit);
     const nowMs = this.now();
     const day = utcDay(nowMs);
-    const entry = this.daily.get(chainId);
-    const count = entry === undefined || entry.day !== day ? 1 : entry.count + 1;
-    this.daily.set(chainId, { day, count });
+    const days = this.daysFor(chainId);
+    const count = (days.get(day) ?? 0) + 1;
+    days.set(day, count);
     return {
       allowed: count <= limit,
       remaining: Math.max(0, limit - count),
       resetAt: nextUtcMidnight(nowMs),
+      // The handle of the taken unit, like the Upstash key's UTC date.
+      chainId,
+      day,
     };
   }
 
-  async releaseMintQuota(chainId: number): Promise<void> {
-    requirePositiveInteger("chainId", chainId);
-    // The same day key as `consumeMintQuota`, and DECR's semantics: a chain
-    // with no counter for the day starts from zero, like a missing Redis key.
-    const day = utcDay(this.now());
-    const entry = this.daily.get(chainId);
-    const current = entry === undefined || entry.day !== day ? 0 : entry.count;
-    this.daily.set(chainId, { day, count: current - 1 });
+  async releaseMintQuota(mint: MintQuota): Promise<void> {
+    requirePositiveInteger("chainId", mint.chainId);
+    requireUtcDay(mint.day);
+    // DECR's semantics, on the day's counter the take was counted in: a
+    // counter that does not exist (a release after the day rolled over, or
+    // without a matching consume) is left alone, never created.
+    const days = this.daily.get(mint.chainId);
+    if (days === undefined) {
+      return;
+    }
+    const count = days.get(mint.day);
+    if (count === undefined) {
+      return;
+    }
+    days.set(mint.day, count - 1);
+  }
+
+  /** The chain's per-day counters, created on first use. */
+  private daysFor(chainId: number): Map<string, number> {
+    let days = this.daily.get(chainId);
+    if (days === undefined) {
+      days = new Map();
+      this.daily.set(chainId, days);
+    }
+    return days;
   }
 
   async acquirePending(

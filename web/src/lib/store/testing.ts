@@ -1,11 +1,11 @@
-import { RELEASE_PENDING_SCRIPT } from "./upstash";
+import { RELEASE_MINT_SCRIPT, RELEASE_PENDING_SCRIPT } from "./upstash";
 
 /**
  * An in-memory stand-in for the Upstash Redis REST client, for the unit tests
  * of `UpstashAbuseStore` — no network, no secrets.
  *
  * It implements exactly the commands the store and `@upstash/ratelimit` use
- * (SET with NX/EX, GETDEL, INCR, DECR, EVAL) with the same atomicity as a Redis
+ * (SET with NX/EX, GETDEL, INCR, EVAL) with the same atomicity as a Redis
  * server: every command reads and writes in one synchronous step, after an
  * `await` that lets concurrent calls interleave *between* commands. A store
  * that spread one logical step over two commands would fail the concurrency
@@ -64,20 +64,6 @@ export class FakeRedis {
     return entry.value;
   }
 
-  async decr(key: string): Promise<number> {
-    await null;
-    this.commands.push(`decr ${key}`);
-    const entry = this.living(key);
-    // DECR keeps the key's TTL, exactly as Redis does, and a missing key
-    // starts from zero.
-    const count = (entry === undefined ? 0 : Number(entry.value)) - 1;
-    this.data.set(key, {
-      value: String(count),
-      expiresAtMs: entry?.expiresAtMs ?? NO_EXPIRY,
-    });
-    return count;
-  }
-
   async eval(script: string, keys: string[], args: unknown[]): Promise<unknown> {
     await null;
     const [key = ""] = keys;
@@ -90,6 +76,17 @@ export class FakeRedis {
         return 1;
       }
       return 0;
+    }
+    if (script === RELEASE_MINT_SCRIPT) {
+      // The mint-quota release: DECR only an existing key, keeping its TTL,
+      // exactly as the store's decrement-only script does.
+      const entry = this.living(key);
+      if (entry === undefined) {
+        return 0;
+      }
+      const count = Number(entry.value) - 1;
+      this.data.set(key, { value: String(count), expiresAtMs: entry.expiresAtMs });
+      return count;
     }
     if (script.includes('redis.call("INCRBY"')) {
       // The fixed-window limit script of @upstash/ratelimit 2.2.4: one

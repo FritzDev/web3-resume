@@ -11,8 +11,15 @@ export {
 } from "./config";
 export { claimIpKey, clientIpFrom } from "./ip";
 export { MemoryAbuseStore, type MemoryAbuseStoreOptions } from "./memory";
-export type { AbuseStore, IssuedNonce, PendingClaim, QuotaDecision } from "./types";
+export type {
+  AbuseStore,
+  IssuedNonce,
+  MintQuota,
+  PendingClaim,
+  QuotaDecision,
+} from "./types";
 export {
+  RELEASE_MINT_SCRIPT,
   RELEASE_PENDING_SCRIPT,
   UpstashAbuseStore,
   type UpstashAbuseStoreOptions,
