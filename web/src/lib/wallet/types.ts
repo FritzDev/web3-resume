@@ -1,5 +1,7 @@
+import type { Address, Hex } from "viem";
 import type { RegisteredChain } from "@/lib/chains";
 import type { Mode } from "@/lib/mode";
+import type { ClaimTypedData } from "@/lib/pov/typed-data";
 
 /** The slice of AppKit's modal the connect buttons and the e2e bridge call. */
 export type WalletModal = {
@@ -26,6 +28,19 @@ export type WalletAccount = {
   disconnect: () => void;
 };
 
+/**
+ * What the claim card asks of the connected wallet. The runtime builds these
+ * from wagmi, so the card imports no wallet library.
+ */
+export type WalletActions = {
+  /** Asks the wallet to switch to a chain of the registry. */
+  switchChain: (chainId: number) => Promise<void>;
+  /** Asks the connected wallet to sign the claim message. Rejects if refused. */
+  signTypedData: (typedData: ClaimTypedData) => Promise<Hex>;
+  /** `balanceOf(owner)` on the chain's contract, read through the chain's own RPC. */
+  balanceOf: (chainId: number, contract: Address, owner: Address) => Promise<bigint>;
+};
+
 export type WalletRuntimeProps = {
   projectId: string;
   chains: readonly [RegisteredChain, ...RegisteredChain[]];
@@ -40,4 +55,6 @@ export type WalletRuntimeProps = {
   onReady: (modal: WalletModal) => void;
   /** The live connection, or `null` once it ends. */
   onAccount: (account: WalletAccount | null) => void;
+  /** The wallet actions, or `null` once the runtime goes away. */
+  onActions: (actions: WalletActions | null) => void;
 };

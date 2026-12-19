@@ -31,7 +31,7 @@ const COPY: ClaimCardCopy = {
   txLabel: "tx",
   disconnected: { title: "Disconnected title", body: "Disconnected body" },
   wrong: { title: "Wrong title", body: "Wrong body", action: "Switch action" },
-  ready: { badge: "Free badge", hint: "Ready hint", action: "Claim action" },
+  ready: { badge: "Free badge", hint: "Ready hint", action: "Claim action", checking: "Checking" },
   signing: {
     sign: "Sign step",
     mint: "Mint step",

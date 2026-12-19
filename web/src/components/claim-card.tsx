@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { connectWalletPlaceholder } from "@/components/connect-button";
 import { formatChainNames, otherChainOf, type PovChain } from "@/lib/chains";
 
@@ -35,7 +35,7 @@ export type ClaimCardCopy = {
   txLabel: string;
   disconnected: { title: string; body: string };
   wrong: { title: string; body: string; action: string };
-  ready: { badge: string; hint: string; action: string };
+  ready: { badge: string; hint: string; action: string; checking: string };
   signing: {
     sign: string;
     mint: string;
@@ -70,6 +70,14 @@ type ClaimCardProps = {
    * explorer home page.
    */
   explorerUrl?: string;
+  /** The bot check is running behind the claim button, which waits until it ends. */
+  busy?: boolean;
+  /**
+   * Where the Cloudflare Turnstile widget mounts. Always rendered when given, so
+   * the widget survives a state change; it is empty (and takes no room) unless
+   * Cloudflare asks the visitor to interact.
+   */
+  challengeRef?: Ref<HTMLDivElement>;
   onConnect?: () => void;
   /**
    * Why the connect action is unavailable, from the wallet provider. When set,
@@ -110,6 +118,8 @@ export function ClaimCard({
   txHash,
   tokenId,
   explorerUrl,
+  busy = false,
+  challengeRef,
   onConnect,
   connectUnavailableReason,
   onSwitchChain,
@@ -190,8 +200,14 @@ export function ClaimCard({
             {copy.ready.badge}
           </span>
           <p className="hint">{copy.ready.hint}</p>
-          <button type="button" className="btn btn-primary" onClick={onClaim}>
-            {copy.ready.action}
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-disabled={busy ? true : undefined}
+            aria-busy={busy ? true : undefined}
+            onClick={busy ? undefined : onClaim}
+          >
+            {busy ? copy.ready.checking : copy.ready.action}
           </button>
         </>
       ) : null}
@@ -313,6 +329,8 @@ export function ClaimCard({
           </button>
         </>
       ) : null}
+
+      {challengeRef === undefined ? null : <div className="claim-challenge" ref={challengeRef} />}
     </div>
   );
 }
@@ -389,9 +407,25 @@ function ExplorerLink({ href, newTab, inline = false, children }: ExplorerLinkPr
 }
 
 /** `0x4be1c0ffee09af` → `0x4be1…09af`, like the kit's transaction line. */
-function shortenHash(hash: string): string {
+export function shortenHash(hash: string): string {
   return hash.length <= 12 ? hash : `${hash.slice(0, 6)}…${hash.slice(-4)}`;
 }
+
+/** The live values some strings carry. The defaults are the kit's samples, for the gallery. */
+export type ClaimCardCopyDetails = {
+  /** The connected wallet, shortened. */
+  wallet: string;
+  /** The nonce in the message being signed, shortened. */
+  nonce: string;
+  /** Seconds a rate limit has left. */
+  seconds: number;
+};
+
+const SAMPLE_DETAILS: ClaimCardCopyDetails = {
+  wallet: "0x7a3F…91cB",
+  nonce: "0x8f3a…c2d1",
+  seconds: 30,
+};
 
 /**
  * Build the card's copy for a chain and locale, from the message files. The
@@ -401,6 +435,7 @@ function shortenHash(hash: string): string {
 export function useClaimCardCopy(
   chains: readonly [PovChain, ...PovChain[]],
   selectedChainId: number,
+  details: ClaimCardCopyDetails = SAMPLE_DETAILS,
 ): ClaimCardCopy {
   const t = useTranslations("site.proofOfVisit");
   const locale = useLocale();
@@ -429,12 +464,13 @@ export function useClaimCardCopy(
       badge: t("freeBadge"),
       hint: t("readyHint"),
       action: t("claimFree"),
+      checking: t("checking"),
     },
     signing: {
       sign: t("stSign"),
       mint: t("stMint", { chain: selected.name }),
       done: t("stDone"),
-      message: t("sigMsg", { chain: selected.name }),
+      message: t("sigMsg", { chain: selected.name, wallet: details.wallet, nonce: details.nonce }),
       hint: t("signHint"),
       cancel: t("cancel"),
     },
@@ -462,8 +498,8 @@ export function useClaimCardCopy(
     },
     rate: {
       title: t("rateT"),
-      body: t("rateB"),
-      action: t("rateBtn"),
+      body: t("rateB", { seconds: details.seconds }),
+      action: t("rateBtn", { seconds: details.seconds }),
     },
     daily: {
       title: t("dayT"),

@@ -2,11 +2,17 @@
 
 import Image from "next/image";
 import { useLocale } from "next-intl";
-import { type CSSProperties, useState } from "react";
-import { ClaimCard, type ClaimCardCopy, useClaimCardCopy } from "@/components/claim-card";
+import type { CSSProperties } from "react";
+import {
+  ClaimCard,
+  type ClaimCardCopy,
+  shortenHash,
+  useClaimCardCopy,
+} from "@/components/claim-card";
+import { useClaimFlow } from "@/components/use-claim-flow";
 import { useWallet } from "@/components/wallet-provider";
 import type { ResumeContent } from "@/content/schema";
-import { formatChainNames, type PovChain } from "@/lib/chains";
+import { formatChainNames, type RegisteredChain } from "@/lib/chains";
 
 /** Every visible string outside the claim card, already translated. */
 export type ProofOfVisitCopy = {
@@ -25,14 +31,13 @@ export type ProofOfVisitCopy = {
 type ProofOfVisitSectionProps = ProofOfVisitCopy & {
   /** The kit's facts; `{chains}` in a label or a body is filled with the offered chain names. */
   facts: ResumeContent["proofOfVisitFacts"];
-  chains: readonly [PovChain, ...PovChain[]];
+  chains: readonly [RegisteredChain, ...RegisteredChain[]];
   defaultChainId: number;
 };
 
 /**
  * Proof of Visit: the explanation, the facts and the artwork beside the claim
- * card. The page renders the `disconnected` state; milestone M5 drives the card
- * from the wallet and the claim API, using the same state names.
+ * card, driven by the wallet and the claim API (`useClaimFlow`).
  *
  * Both personalities live in the markup and CSS shows the one matching
  * `data-mode`; the artwork tilts in on a CSS view timeline and the reduced-motion
@@ -48,10 +53,14 @@ export function ProofOfVisitSection({
   chains,
   defaultChainId,
 }: ProofOfVisitSectionProps) {
-  const [selectedChainId, setSelectedChainId] = useState(defaultChainId);
   const locale = useLocale();
-  const { open, reason } = useWallet();
-  const copy: ClaimCardCopy = useClaimCardCopy(chains, selectedChainId);
+  const { open, reason, account } = useWallet();
+  const flow = useClaimFlow({ chains, defaultChainId });
+  const copy: ClaimCardCopy = useClaimCardCopy(chains, flow.selectedChainId, {
+    wallet: account === null ? "" : shortenHash(account.address),
+    nonce: flow.nonce === undefined ? "" : shortenHash(flow.nonce),
+    seconds: flow.rateSeconds,
+  });
   const commandStyle = { "--n": command.length } as CSSProperties;
   // The kit has no chain names: its chain fact carries `{chains}`, filled here from
   // the same list the card offers, so the copy can never name a chain we do not mint on.
@@ -99,13 +108,22 @@ export function ProofOfVisitSection({
           </div>
 
           <ClaimCard
-            state="disconnected"
+            state={flow.state}
             chains={chains}
-            selectedChainId={selectedChainId}
+            selectedChainId={flow.selectedChainId}
             copy={copy}
+            txHash={flow.txHash}
+            tokenId={flow.tokenId}
+            explorerUrl={flow.explorerUrl}
+            busy={flow.busy}
+            challengeRef={flow.challengeRef}
             onConnect={open ?? undefined}
             connectUnavailableReason={open === null ? (reason ?? undefined) : undefined}
-            onSelectChain={setSelectedChainId}
+            onSwitchChain={flow.switchChain}
+            onSelectChain={flow.selectChain}
+            onClaim={flow.claim}
+            onCancel={flow.cancel}
+            onRetry={flow.claim}
           />
         </div>
       </div>

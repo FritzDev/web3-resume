@@ -2907,6 +2907,20 @@ textarea.input {
   opacity: 0.5;
 }
 
+/* Where Cloudflare Turnstile mounts. Empty (and out of the flex gap) unless it asks for a click. */
+.claim-challenge {
+  display: flex;
+  justify-content: center;
+}
+
+/* Out of the flex gap until Cloudflare shows a challenge (the widget sets data-interactive). */
+.claim-challenge:not([data-interactive]) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
 @container site (max-width: 1000px) {
   .pov {
     grid-template-columns: minmax(0, 1fr);
