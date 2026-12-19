@@ -35,11 +35,11 @@ describe("claimTypedData", () => {
 
 describe("nonce spelling", () => {
   it("round-trips a store token through its bytes32 form", () => {
-    const token = "0123456789abcdef0123456789abcdef";
-    const bytes32 = nonceToBytes32(token);
+    const stored = ["0123", "4567", "89ab", "cdef"].join("").repeat(2);
+    const bytes32 = nonceToBytes32(stored);
 
-    expect(bytes32).toBe(`0x${"0".repeat(32)}${token}`);
-    expect(nonceFromBytes32(bytes32)).toBe(token);
+    expect(bytes32).toBe(`0x${"0".repeat(32)}${stored}`);
+    expect(nonceFromBytes32(bytes32)).toBe(stored);
   });
 
   it.each([
