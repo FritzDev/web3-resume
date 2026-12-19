@@ -6,6 +6,7 @@ import {
   envSchema,
   getReownProjectId,
   getSiteUrl,
+  getTurnstileSecret,
   parseE2EMockWalletFlag,
   parseEnv,
   parsePovStatesPageFlag,
@@ -54,6 +55,24 @@ describe("parseEnv", () => {
       getReownProjectId({ NEXT_PUBLIC_REOWN_PROJECT_ID: " public-test-id " }, "development"),
     ).toBe("public-test-id");
     expect(() => getReownProjectId({}, "production")).toThrow(EnvValidationError);
+  });
+
+  it("reads the Turnstile secret on its own and requires it in production", () => {
+    expect(getTurnstileSecret({}, "development")).toBeUndefined();
+    expect(getTurnstileSecret({ TURNSTILE_SECRET_KEY: "  " }, "test")).toBeUndefined();
+    expect(getTurnstileSecret({ TURNSTILE_SECRET_KEY: " fake-secret " }, "production")).toBe(
+      "fake-secret",
+    );
+    const error = (() => {
+      try {
+        getTurnstileSecret({ UNRELATED: "x" }, "production");
+      } catch (caught) {
+        return caught as EnvValidationError;
+      }
+      throw new Error("expected a rejection");
+    })();
+    expect(error).toBeInstanceOf(EnvValidationError);
+    expect(error.issues.map((issue) => issue.variable)).toEqual(["TURNSTILE_SECRET_KEY"]);
   });
 
   it("treats empty and whitespace-only values as unset", () => {

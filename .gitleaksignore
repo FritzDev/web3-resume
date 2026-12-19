@@ -1,0 +1,3 @@
+# Test fixture, not a credential: a hex nonce in typed-data.test.ts (commit 814f4c7, line 38).
+# Renamed in the next commit so the current tree no longer matches; the commit itself stays in the PR history.
+814f4c7957650740ff8afa620311737b5d01e515:web/src/lib/pov/typed-data.test.ts:generic-api-key:38
