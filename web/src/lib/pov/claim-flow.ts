@@ -90,8 +90,14 @@ export const POLL_INTERVAL_MS = 2_000;
 export const POLL_GIVE_UP_MS = 420_000;
 /** The longest the bot check may take, interactive challenge included. */
 export const TURNSTILE_TIMEOUT_MS = 60_000;
-/** The longest one request to the claim API may take. */
+/** The longest the nonce and status requests may take. */
 export const REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * The longest the claim request may take: above the claim route's `maxDuration`
+ * (90 s), because aborting the fetch does not stop the server, which sends the
+ * mint all the same. A test pins it to the route.
+ */
+export const CLAIM_REQUEST_TIMEOUT_MS = 95_000;
 /** Seconds shown when the API says `rate_limited` without a `retryAfter`. */
 export const DEFAULT_RETRY_SECONDS = 30;
 
@@ -316,6 +322,7 @@ function field(value: unknown, name: string): string {
 export function createClaimApi(
   fetcher: typeof fetch = fetch,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
+  claimTimeoutMs: number = CLAIM_REQUEST_TIMEOUT_MS,
 ): ClaimApi {
   return {
     async nonce(body) {
@@ -327,7 +334,7 @@ export function createClaimApi(
       return { nonce: field(answer, "nonce") as Hex, deadline };
     },
     async claim(body) {
-      const answer = await post(fetcher, timeoutMs, "/api/pov/claim", body);
+      const answer = await post(fetcher, claimTimeoutMs, "/api/pov/claim", body);
       return { txHash: field(answer, "txHash") as Hex };
     },
     async status({ chainId, txHash }) {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  CLAIM_REQUEST_TIMEOUT_MS,
   type ClaimApi,
   ClaimApiError,
   type ClaimDeps,
@@ -94,6 +95,25 @@ describe("runClaim", () => {
     expect(phases.at(-1)).toEqual({ kind: "claimed", txHash: TX, tokenId: "128" });
     expect(deps.sleep).toHaveBeenCalledTimes(2);
     expect(deps.sleep).toHaveBeenCalledWith(POLL_INTERVAL_MS);
+  });
+
+  it("waits longer for the claim than the claim route can run", async () => {
+    const { maxDuration } = await import("@/app/api/pov/claim/route");
+    expect(CLAIM_REQUEST_TIMEOUT_MS).toBeGreaterThan(maxDuration * 1000);
+
+    // The nonce and status timeout (here 20 ms) does not apply to a slow claim.
+    const slow = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return Response.json({ txHash: TX });
+    });
+    const answer = await createClaimApi(slow as unknown as typeof fetch, 20).claim({
+      address: ADDRESS,
+      chainId: 1,
+      nonce: NONCE,
+      deadline: 1,
+      signature: SIGNATURE,
+    });
+    expect(answer).toEqual({ txHash: TX });
   });
 
   it("ends a request that hangs as a network failure", async () => {
