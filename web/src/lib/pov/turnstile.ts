@@ -4,7 +4,7 @@
  * confirms it once: a token cannot be replayed.
  */
 const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-const SITEVERIFY_TIMEOUT_MS = 5000;
+export const SITEVERIFY_TIMEOUT_MS = 5000;
 
 /** `true` when Cloudflare accepts the token, `false` when it refuses it. */
 export type TurnstileVerifier = (token: string, remoteIp: string | null) => Promise<boolean>;

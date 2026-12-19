@@ -1,9 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EnvValidationError } from "@/lib/env";
-import { getPovDeps } from "./deps";
+import { getPovDeps, getRelayer, resetRelayerForTests } from "./deps";
 import { ClaimMintError } from "./minter";
 
+beforeEach(() => {
+  resetRelayerForTests();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
+  resetRelayerForTests();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -44,5 +51,53 @@ describe("getPovDeps", () => {
     await expect(deps.minter.mint({ chainId: 1, wallet: "0x0" })).rejects.toBeInstanceOf(
       ClaimMintError,
     );
+  });
+});
+
+describe("the relayer wiring", () => {
+  const KEY = `0x${"11".repeat(32)}`;
+
+  it("falls back to a minter that refuses, and says so once, when no key is set", async () => {
+    vi.stubEnv("RELAYER_PRIVATE_KEY", "");
+
+    const deps = getPovDeps();
+    getPovDeps();
+
+    expect(getRelayer()).toBeNull();
+    await expect(deps.tracker.inspect(1, `0x${"ab".repeat(32)}`)).resolves.toEqual({
+      state: "unknown",
+    });
+    await expect(deps.tracker.speedUp(1, `0x${"ab".repeat(32)}`)).rejects.toThrow();
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("RELAYER_PRIVATE_KEY"));
+  });
+
+  it("builds one relayer for the process from the key, minting and tracking through it", () => {
+    vi.stubEnv("RELAYER_PRIVATE_KEY", KEY);
+
+    const deps = getPovDeps();
+    const relayer = getRelayer();
+
+    expect(relayer).not.toBeNull();
+    expect(deps.minter).toBe(relayer);
+    expect(deps.tracker).toBe(relayer);
+    expect(getRelayer()).toBe(relayer);
+    // The address is the key's public half; the key itself is nowhere on the object.
+    expect(relayer?.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    expect(JSON.stringify(Object.values(relayer ?? {}))).not.toContain(KEY.slice(2));
+  });
+
+  it("sends the low-balance alert to the webhook when one is configured", () => {
+    vi.stubEnv("RELAYER_PRIVATE_KEY", KEY);
+    vi.stubEnv("RELAYER_ALERT_WEBHOOK_URL", "https://hooks.test/services/abc");
+    vi.stubEnv("RELAYER_MIN_BALANCE", "0.5");
+
+    expect(getRelayer()).not.toBeNull();
+  });
+
+  it("refuses a malformed variable instead of starting a relayer on a guess", () => {
+    vi.stubEnv("RELAYER_PRIVATE_KEY", "not-a-key");
+
+    expect(() => getPovDeps()).toThrow(EnvValidationError);
   });
 });

@@ -1,15 +1,26 @@
 import {
   nextUtcMidnight,
+  parseMintRecord,
   randomToken,
+  requireLockName,
   requireNonNegativeInteger,
   requirePositiveInteger,
   requireQuotaKey,
+  requireTxHash,
   requireUtcDay,
   requireWallet,
   TOKEN_PATTERN,
   utcDay,
 } from "./shared";
-import type { AbuseStore, IssuedNonce, MintQuota, PendingClaim, QuotaDecision } from "./types";
+import type {
+  AbuseStore,
+  IssuedNonce,
+  LockHandle,
+  MintQuota,
+  MintRecord,
+  PendingClaim,
+  QuotaDecision,
+} from "./types";
 
 export type MemoryAbuseStoreOptions = {
   /**
@@ -42,6 +53,11 @@ export class MemoryAbuseStore implements AbuseStore {
   private readonly mintUnits = new Map<number, Map<string, Set<string>>>();
   /** `${wallet}:${chainId}` → the holder's token and expiry, Unix seconds. */
   private readonly pending = new Map<string, { token: string; expiresAt: number }>();
+
+  /** Lock name → the holder's token and expiry, Unix milliseconds. */
+  private readonly locks = new Map<string, { token: string; expiresAtMs: number }>();
+  /** `${chainId}:${txHash}` → the record, as the JSON Redis would hold, and its expiry. */
+  private readonly records = new Map<string, { json: string; expiresAtMs: number }>();
 
   constructor(options: MemoryAbuseStoreOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -196,6 +212,71 @@ export class MemoryAbuseStore implements AbuseStore {
       this.pending.delete(pendingKey(pending.wallet, pending.chainId));
     }
   }
+
+  async acquireLock(name: string, ttlSeconds: number): Promise<LockHandle | null> {
+    requireLockName(name);
+    requirePositiveInteger("ttlSeconds", ttlSeconds);
+    const nowMs = this.now();
+    const held = this.locks.get(name);
+    if (held !== undefined && held.expiresAtMs > nowMs) {
+      return null;
+    }
+    const token = randomToken();
+    this.locks.set(name, { token, expiresAtMs: nowMs + ttlSeconds * 1000 });
+    return { name, token };
+  }
+
+  async releaseLock(lock: LockHandle): Promise<void> {
+    requireLockName(lock.name);
+    // Only the holder's own token frees it: an expired lock a newer holder has
+    // taken since stays theirs.
+    if (this.locks.get(lock.name)?.token === lock.token) {
+      this.locks.delete(lock.name);
+    }
+  }
+
+  async saveMintRecord(
+    chainId: number,
+    txHash: string,
+    record: MintRecord,
+    ttlSeconds: number,
+  ): Promise<void> {
+    requirePositiveInteger("chainId", chainId);
+    requireTxHash(txHash);
+    requirePositiveInteger("ttlSeconds", ttlSeconds);
+    // Serialised like the Redis value, so a caller can never mutate what is stored.
+    this.records.set(recordKey(chainId, txHash), {
+      json: JSON.stringify(record),
+      expiresAtMs: this.now() + ttlSeconds * 1000,
+    });
+  }
+
+  async loadMintRecord(chainId: number, txHash: string): Promise<MintRecord | null> {
+    return this.readRecord(chainId, txHash, false);
+  }
+
+  async takeMintRecord(chainId: number, txHash: string): Promise<MintRecord | null> {
+    return this.readRecord(chainId, txHash, true);
+  }
+
+  private readRecord(chainId: number, txHash: string, remove: boolean): MintRecord | null {
+    requirePositiveInteger("chainId", chainId);
+    requireTxHash(txHash);
+    const key = recordKey(chainId, txHash);
+    const entry = this.records.get(key);
+    if (entry === undefined || entry.expiresAtMs <= this.now()) {
+      this.records.delete(key);
+      return null;
+    }
+    if (remove) {
+      this.records.delete(key);
+    }
+    return parseMintRecord(entry.json);
+  }
+}
+
+function recordKey(chainId: number, txHash: string): string {
+  return `${chainId}:${txHash}`;
 }
 
 function pendingKey(wallet: string, chainId: number): string {

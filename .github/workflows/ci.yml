@@ -7,6 +7,8 @@
 #   Lint               pnpm check
 #   Typecheck          pnpm typecheck
 #   Unit tests         pnpm test
+#   Relayer integration pnpm test:integration: the compiled contract on Anvil,
+#                      driven through the claim and status routes
 #   Contracts          forge fmt --check, forge build --sizes, forge test,
 #                      the invariant suite at the CI profile's runs and
 #                      depth, forge snapshot --check (contract tests), the
@@ -144,6 +146,37 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+  relayer-integration:
+    name: Relayer integration
+    needs: changes
+    # The suite deploys the compiled contract, so a change to either side runs it.
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # forge-std and OpenZeppelin are pinned as submodules.
+          submodules: true
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      # Anvil comes with the same pinned toolchain the contract jobs use.
+      - name: Install the pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.0
+
+      - name: Compile the contract
+        working-directory: contracts
+        run: forge build
+
+      - name: Relayer integration tests
+        run: pnpm test:integration
 
   contracts:
     name: Contracts
@@ -511,6 +544,7 @@ jobs:
       - lint
       - typecheck
       - unit
+      - relayer-integration
       - contracts
       - contracts-coverage
       - contracts-analysis
@@ -531,6 +565,7 @@ jobs:
           LINT: ${{ needs.lint.result }}
           TYPECHECK: ${{ needs.typecheck.result }}
           UNIT: ${{ needs.unit.result }}
+          RELAYER: ${{ needs.relayer-integration.result }}
           CONTRACTS: ${{ needs.contracts.result }}
           COVERAGE: ${{ needs.contracts-coverage.result }}
           ANALYSIS: ${{ needs.contracts-analysis.result }}
@@ -570,6 +605,12 @@ jobs:
           check "Lint" "$LINT" "$web_skipped"
           check "Typecheck" "$TYPECHECK" "$web_skipped"
           check "Unit tests" "$UNIT" "$web_skipped"
+          # Skipped only when neither the web nor the contracts side changed.
+          relayer_skipped=false
+          if [ "$web_skipped" = "true" ] && [ "$contracts_skipped" = "true" ]; then
+            relayer_skipped=true
+          fi
+          check "Relayer integration" "$RELAYER" "$relayer_skipped"
           check "Contracts" "$CONTRACTS" "$contracts_skipped"
           check "Contracts coverage" "$COVERAGE" "$contracts_skipped"
           check "Contracts static analysis" "$ANALYSIS" "$contracts_skipped"

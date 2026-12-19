@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -8,5 +8,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // The Anvil suite needs Foundry and the compiled contracts: it has its own
+    // config and its own CI job (`pnpm test:integration`).
+    exclude: [...configDefaults.exclude, "src/**/*.integration.test.ts"],
   },
 });

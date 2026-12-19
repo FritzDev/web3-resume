@@ -33,6 +33,11 @@ export function claimIpKey(ip: string | null): string {
   return `claim-ip:${ip === null ? "unknown" : ipBucket(ip)}`;
 }
 
+/** Quota identifier for the status polls of one network, bucketed like `claimIpKey`. */
+export function statusIpKey(ip: string | null): string {
+  return `status-ip:${ip === null ? "unknown" : ipBucket(ip)}`;
+}
+
 /** Quota identifier for the nonce requests of one network, bucketed like `claimIpKey`. */
 export function nonceIpKey(ip: string | null): string {
   return `nonce-ip:${ip === null ? "unknown" : ipBucket(ip)}`;

@@ -2,16 +2,27 @@ import { Ratelimit } from "@upstash/ratelimit";
 import type { Redis } from "@upstash/redis";
 import {
   nextUtcMidnight,
+  parseMintRecord,
   randomToken,
+  requireLockName,
   requireNonNegativeInteger,
   requirePositiveInteger,
   requireQuotaKey,
+  requireTxHash,
   requireUtcDay,
   requireWallet,
   TOKEN_PATTERN,
   utcDay,
 } from "./shared";
-import type { AbuseStore, IssuedNonce, MintQuota, PendingClaim, QuotaDecision } from "./types";
+import type {
+  AbuseStore,
+  IssuedNonce,
+  LockHandle,
+  MintQuota,
+  MintRecord,
+  PendingClaim,
+  QuotaDecision,
+} from "./types";
 
 /** Key prefixes, one capability each, so the key spaces cannot overlap. */
 const QUOTA_PREFIX = "pov:quota";
@@ -20,6 +31,9 @@ const MINT_PREFIX = "pov:mint";
 /** Day-scoped sets of the taken units' tokens, one per chain. */
 const MINT_UNIT_PREFIX = "pov:mint-unit";
 const PENDING_PREFIX = "pov:pending";
+const LOCK_PREFIX = "pov:lock";
+/** The relayer's record of a sent mint, under the chain and the first hash. */
+const TX_PREFIX = "pov:tx";
 
 /**
  * Two days, enough to outlive the day the key belongs to: the UTC date in the
@@ -215,6 +229,58 @@ export class UpstashAbuseStore implements AbuseStore {
       [pending.token],
     );
   }
+
+  async acquireLock(name: string, ttlSeconds: number): Promise<LockHandle | null> {
+    requireLockName(name);
+    requirePositiveInteger("ttlSeconds", ttlSeconds);
+    const token = randomToken();
+    // SET with NX and EX, like the pending lock: one winner, and a holder
+    // that dies mid-send cannot block the queue past the TTL.
+    const created = await this.redis.set(lockKey(name), token, { ex: ttlSeconds, nx: true });
+    return created === "OK" ? { name, token } : null;
+  }
+
+  async releaseLock(lock: LockHandle): Promise<void> {
+    requireLockName(lock.name);
+    // The same compare-and-delete as the pending lock: only the owner's token.
+    await this.redis.eval(RELEASE_PENDING_SCRIPT, [lockKey(lock.name)], [lock.token]);
+  }
+
+  async saveMintRecord(
+    chainId: number,
+    txHash: string,
+    record: MintRecord,
+    ttlSeconds: number,
+  ): Promise<void> {
+    requirePositiveInteger("chainId", chainId);
+    requireTxHash(txHash);
+    requirePositiveInteger("ttlSeconds", ttlSeconds);
+    await this.redis.set(txKey(chainId, txHash), JSON.stringify(record), { ex: ttlSeconds });
+  }
+
+  async loadMintRecord(chainId: number, txHash: string): Promise<MintRecord | null> {
+    requirePositiveInteger("chainId", chainId);
+    requireTxHash(txHash);
+    const value = await this.redis.get(txKey(chainId, txHash));
+    return value === null ? null : parseMintRecord(value);
+  }
+
+  async takeMintRecord(chainId: number, txHash: string): Promise<MintRecord | null> {
+    requirePositiveInteger("chainId", chainId);
+    requireTxHash(txHash);
+    // GETDEL: one command, so of two callers racing for the same record
+    // exactly one receives it.
+    const value = await this.redis.getdel(txKey(chainId, txHash));
+    return value === null ? null : parseMintRecord(value);
+  }
+}
+
+function lockKey(name: string): string {
+  return `${LOCK_PREFIX}:${name}`;
+}
+
+function txKey(chainId: number, txHash: string): string {
+  return `${TX_PREFIX}:${chainId}:${txHash}`;
 }
 
 function pendingKey(wallet: string, chainId: number): string {

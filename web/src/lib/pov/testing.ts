@@ -4,7 +4,7 @@ import type { ServerPovChain } from "@/lib/chains/registry";
 import { MemoryAbuseStore } from "@/lib/store";
 import type { PovChainClient } from "./chain-client";
 import type { PovDeps } from "./handlers";
-import { ClaimMintError, type ClaimMinter } from "./minter";
+import { ClaimMintError, type ClaimMinter, type MintTracker, type MintTxState } from "./minter";
 import { type ClaimTypedData, claimTypedData, nonceToBytes32 } from "./typed-data";
 
 /**
@@ -18,6 +18,8 @@ export const PREVIEW_CHAIN_ID = 31003;
 export const CONTRACT = "0x00000000000000000000000000000000000a11ce" as Address;
 export const OTHER_CONTRACT = "0x00000000000000000000000000000000000b0b00" as Address;
 export const TX_HASH = `0x${"ab".repeat(32)}` as const;
+/** The hash a stuck transaction is replaced under in the tracker's fake. */
+export const REPLACEMENT_HASH = `0x${"cd".repeat(32)}` as const;
 export const TEST_IP = "203.0.113.7";
 /** The clock every test starts from: a fixed instant, mid-hour and mid-day. */
 export const START_MS = Date.UTC(2030, 0, 1, 12, 30, 0);
@@ -72,6 +74,12 @@ export type TestHarness = {
   setBalance(balance: bigint): void;
   /** Replaces the minter's behaviour. */
   setMint(mint: ClaimMinter["mint"]): void;
+  /** What the chain reports for a transaction hash; unset hashes are `unknown`. */
+  setTxState(hash: string, state: MintTxState): void;
+  /** Replaces what `speedUp` does. */
+  setSpeedUp(speedUp: MintTracker["speedUp"]): void;
+  /** The hashes `speedUp` was asked to replace. */
+  sped: string[];
 };
 
 export function createHarness(): TestHarness {
@@ -85,6 +93,12 @@ export function createHarness(): TestHarness {
     return { txHash: TX_HASH };
   };
   const store = new MemoryAbuseStore({ now: () => nowMs });
+  const txStates = new Map<string, MintTxState>();
+  const sped: string[] = [];
+  let speedUp: MintTracker["speedUp"] = async (_chainId, hash) => {
+    sped.push(hash);
+    return REPLACEMENT_HASH;
+  };
 
   return {
     store,
@@ -103,6 +117,13 @@ export function createHarness(): TestHarness {
     setMint: (value) => {
       mint = value;
     },
+    setTxState: (hash, state) => {
+      txStates.set(hash.toLowerCase(), state);
+    },
+    setSpeedUp: (value) => {
+      speedUp = value;
+    },
+    sped,
     deps: {
       chains: () => [
         fakeChain(CHAIN_ID, CONTRACT),
@@ -116,9 +137,24 @@ export function createHarness(): TestHarness {
         return human;
       },
       minter: { mint: (request) => mint(request) },
+      tracker: {
+        inspect: async (_chainId, hash) => txStates.get(hash.toLowerCase()) ?? { state: "unknown" },
+        speedUp: (chainId, hash) => speedUp(chainId, hash),
+      },
       now: () => nowMs,
     },
   };
+}
+
+export function getStatus(
+  chainId: number | string,
+  txHash: string,
+  headers: Record<string, string> = {},
+): Request {
+  const query = new URLSearchParams({ chainId: String(chainId), txHash });
+  return new Request(`http://localhost/api/pov/status?${query}`, {
+    headers: { "x-real-ip": TEST_IP, ...headers },
+  });
 }
 
 export function post(

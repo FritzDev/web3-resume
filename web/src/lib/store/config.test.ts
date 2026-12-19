@@ -13,6 +13,8 @@ describe("claim abuse limits", () => {
       perChainPerDay: 100,
       // Beyond the plan: nonce requests, bounded so Turnstile is not hammered.
       noncePerIpPerHour: 10,
+      // Status polls: a claim is polled every few seconds until it settles.
+      statusPerIpPerHour: 300,
     });
   });
 
