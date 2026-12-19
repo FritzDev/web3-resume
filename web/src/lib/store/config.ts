@@ -17,6 +17,12 @@ export const CLAIM_ABUSE_LIMITS = {
    * IP can ask of Turnstile's siteverify and of the store.
    */
   noncePerIpPerHour: 10,
+  /**
+   * Status polls allowed per IP address per hour. A claim is polled every
+   * couple of seconds for a minute or so; this bounds what an IP can ask of the
+   * RPC endpoint, which every poll of an unsettled mint reaches.
+   */
+  statusPerIpPerHour: 300,
 } as const;
 
 /** The fixed window of the per-IP limits, in seconds. */
@@ -40,3 +46,10 @@ export const NONCE_TTL_SECONDS = 600;
  * flow releases it within seconds.
  */
 export const PENDING_TTL_SECONDS = 300;
+
+/**
+ * How long the relayer remembers a sent mint, so the status endpoint can free
+ * the wallet's lock when it settles. Far above any healthy confirmation time;
+ * a record that outlives its mint's lock only costs a few bytes until it goes.
+ */
+export const MINT_RECORD_TTL_SECONDS = 3600;

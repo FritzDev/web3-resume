@@ -22,6 +22,7 @@ Run from the repository root. Node 24.15 or newer (`.nvmrc`) and the pnpm versio
 | `pnpm lint` | Biome lint only |
 | `pnpm typecheck` | Generate Next.js types, then `tsc --noEmit` |
 | `pnpm test` | Vitest unit tests |
+| `pnpm test:integration` | The relayer against the compiled `ProofOfVisit` on Anvil, through the claim and status routes. Needs `anvil` on the PATH and `forge build` run in `contracts/` first; CI runs it in its own job and fails if either is missing, locally it skips with a note |
 | `pnpm build` | Production build of `web/` |
 | `pnpm start` | Serve the production build |
 | `pnpm test:e2e` | Playwright at desktop 1280 px, tablet 900 px and phone 360 px. It builds and starts the app on port 3100 (set `PLAYWRIGHT_PORT` when another server holds it, e.g. `PLAYWRIGHT_PORT=3101`); install Chromium once with `pnpm -C web exec playwright install chromium` |

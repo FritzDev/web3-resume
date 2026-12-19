@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_RELAYER_MIN_BALANCE,
   DEFAULT_SITE_URL,
   EnvValidationError,
   envSchema,
+  getRelayerConfig,
   getReownProjectId,
   getSiteUrl,
   getTurnstileSecret,
@@ -415,5 +417,82 @@ describe("parseEnv", () => {
     );
 
     expect(missing).toEqual([]);
+  });
+});
+
+describe("getRelayerConfig", () => {
+  // A throwaway key made up for this test: 32 bytes, never funded or used.
+  const KEY = `0x${"11".repeat(32)}`;
+
+  it("defaults to no key, the default threshold and no webhook", () => {
+    expect(getRelayerConfig({})).toEqual({
+      privateKey: undefined,
+      minBalance: DEFAULT_RELAYER_MIN_BALANCE,
+      alertWebhookUrl: undefined,
+    });
+    expect(getRelayerConfig({ RELAYER_PRIVATE_KEY: "", RELAYER_MIN_BALANCE: "  " })).toEqual({
+      privateKey: undefined,
+      minBalance: DEFAULT_RELAYER_MIN_BALANCE,
+      alertWebhookUrl: undefined,
+    });
+  });
+
+  it("reads the three variables", () => {
+    expect(
+      getRelayerConfig({
+        RELAYER_PRIVATE_KEY: KEY,
+        RELAYER_MIN_BALANCE: "0.05",
+        RELAYER_ALERT_WEBHOOK_URL: "https://hooks.test/services/abc",
+      }),
+    ).toEqual({
+      privateKey: KEY,
+      minBalance: "0.05",
+      alertWebhookUrl: "https://hooks.test/services/abc",
+    });
+  });
+
+  it.each(["abc", "-1", "1e3", "0.", ".5", "1.0000000000000000001", "1,5"])(
+    "refuses the threshold %s",
+    (value) => {
+      expect(() => getRelayerConfig({ RELAYER_MIN_BALANCE: value })).toThrow(EnvValidationError);
+    },
+  );
+
+  it("refuses a key that is not 32 bytes of hex, without echoing it", () => {
+    const bad = `0x${"ab".repeat(31)}`;
+    try {
+      getRelayerConfig({ RELAYER_PRIVATE_KEY: bad });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      const issues = (error as EnvValidationError).issues;
+      expect(issues.map((issue) => issue.variable)).toEqual(["RELAYER_PRIVATE_KEY"]);
+      expect(JSON.stringify(issues)).not.toContain(bad);
+      expect((error as Error).message).not.toContain(bad);
+    }
+  });
+
+  it("names every bad variable and refuses a webhook that is not an http(s) URL", () => {
+    try {
+      getRelayerConfig({
+        RELAYER_MIN_BALANCE: "x",
+        RELAYER_ALERT_WEBHOOK_URL: "javascript:alert(1)",
+      });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as EnvValidationError).issues.map((issue) => issue.variable)).toEqual([
+        "RELAYER_MIN_BALANCE",
+        "RELAYER_ALERT_WEBHOOK_URL",
+      ]);
+    }
+  });
+
+  it("is not stopped by an unrelated malformed variable", () => {
+    expect(() => getRelayerConfig({ POV_ADMIN: INVALID_VALUE })).not.toThrow();
+  });
+
+  it("is part of the full environment check too", () => {
+    expectRejection({ RELAYER_MIN_BALANCE: INVALID_VALUE }, "RELAYER_MIN_BALANCE");
+    expectRejection({ RELAYER_ALERT_WEBHOOK_URL: INVALID_VALUE }, "RELAYER_ALERT_WEBHOOK_URL");
   });
 });

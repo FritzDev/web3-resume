@@ -50,3 +50,22 @@ export const claimBodySchema = z.strictObject({
 
 export type NonceBody = z.infer<typeof nonceBodySchema>;
 export type ClaimBody = z.infer<typeof claimBodySchema>;
+
+/**
+ * The query of `GET /api/pov/status`. Both fields arrive as strings and are
+ * matched by pattern before any conversion: a chain id is plain digits, and a
+ * hash is 32 bytes of hex, normalised to the lower case the store keys by.
+ */
+export const statusQuerySchema = z.object({
+  chainId: z
+    .string()
+    .regex(/^[1-9][0-9]{0,15}$/)
+    .transform(Number)
+    .pipe(z.int().positive()),
+  txHash: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{64}$/)
+    .transform((value) => value.toLowerCase() as `0x${string}`),
+});
+
+export type StatusQuery = z.infer<typeof statusQuerySchema>;

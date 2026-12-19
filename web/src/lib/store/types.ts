@@ -56,6 +56,35 @@ export type MintQuota = {
   token: string;
 };
 
+/**
+ * Ownership handle of a held lock, like `PendingClaim`: releasing needs the
+ * token the acquire returned, so a late release cannot free a lock a newer
+ * holder has taken since the first one expired.
+ */
+export type LockHandle = {
+  name: string;
+  /** Random token stored with the lock; never leaves the server. */
+  token: string;
+};
+
+/**
+ * What the relayer keeps about a mint it sent, under the transaction's hash,
+ * until the transaction reaches a final state. It is what lets the status
+ * endpoint (which knows only a chain id and a hash) free the wallet's pending
+ * lock and, for a mint that did not happen, give the day's unit back.
+ */
+export type MintRecord = {
+  pending: PendingClaim;
+  quota: MintQuota;
+  /**
+   * Every hash the mint was sent under, oldest first: a stuck transaction that
+   * is replaced adds one. The first is the hash the visitor was given.
+   */
+  hashes: string[];
+  /** Unix milliseconds of the latest send. */
+  sentAt: number;
+};
+
 export interface AbuseStore {
   /** Issue a nonce that stays consumable for `ttlSeconds`. */
   issueNonce(ttlSeconds: number): Promise<IssuedNonce>;
@@ -104,4 +133,32 @@ export interface AbuseStore {
 
   /** Release the pending lock; a handle that no longer owns it is ignored. */
   releasePending(pending: PendingClaim): Promise<void>;
+
+  /**
+   * Take a named lock for at most `ttlSeconds`, or `null` when it is held. The
+   * relayer's per-chain send queue is built on it: only the holder reads the
+   * account nonce and sends, so two instances never use the same nonce.
+   */
+  acquireLock(name: string, ttlSeconds: number): Promise<LockHandle | null>;
+
+  /** Release a lock; a handle that no longer owns it is ignored. */
+  releaseLock(lock: LockHandle): Promise<void>;
+
+  /** Remember a sent mint under its first hash for `ttlSeconds`. */
+  saveMintRecord(
+    chainId: number,
+    txHash: string,
+    record: MintRecord,
+    ttlSeconds: number,
+  ): Promise<void>;
+
+  /** The record of a sent mint, or `null` when none (never sent, settled or expired). */
+  loadMintRecord(chainId: number, txHash: string): Promise<MintRecord | null>;
+
+  /**
+   * Remove and return the record, in one atomic step: of several callers that
+   * see the same final state, exactly one gets it, and so exactly one releases
+   * what it holds.
+   */
+  takeMintRecord(chainId: number, txHash: string): Promise<MintRecord | null>;
 }

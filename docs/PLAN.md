@@ -162,6 +162,10 @@ Account: [FritzDev](https://github.com/FritzDev). On 4 December 2026 the profile
 ### Decided (14 December 2026)
 - [x] The daily mint cap is enforced on-chain, not only on the server: an admin-set maximum per UTC day in `ProofOfVisit` (0 pauses minting), because the rule that every abuse check is also in the contract demands it and the cap can be. A leaked relayer key can then mint at most the cap per day, and `setDailyCap(0)` stops it outright; the server stays the first line, stopping claims before the contract would refuse. The per-IP and pending-claim limits stay server-only: no IP or request reaches the chain.
 
+### Decided (19 December 2026)
+- [x] The relayer's low-balance alert goes to a webhook (`RELAYER_ALERT_WEBHOOK_URL`), at most once an hour per chain, not to the contact form's email provider: the alert must keep working while the contact form is unconfigured or its provider is down. Below `RELAYER_MIN_BALANCE` (native units, default 0.01) claims end in `error`.
+- [x] A mint is settled by the status endpoint: the first poll that sees a final state frees the wallet's pending lock, and a reverted or dropped mint gives its unit of the day's count back. A transaction stuck in the pool for 90 s is replaced at a 25% higher fee, at most twice.
+
 ### Still open
 - [ ] Domain
 - [ ] Whether to count private contributions

@@ -167,6 +167,19 @@ const optionalChainIds = z.preprocess(
     .optional(),
 );
 
+/**
+ * A balance in the chain's native currency, as a plain decimal ("0.05"): the
+ * relayer converts it with the chain's own decimals, so one number serves any
+ * chain the registry lists.
+ */
+const optionalBalance = z.preprocess(
+  unsetIfEmpty,
+  z
+    .string()
+    .regex(/^[0-9]{1,12}(\.[0-9]{1,18})?$/, "must be a plain decimal number such as 0.05")
+    .optional(),
+);
+
 export const envSchema = z.object({
   /** Public origin of the site: canonical links, sitemap.xml and robots.txt. */
   SITE_URL: optionalSiteUrl,
@@ -183,6 +196,10 @@ export const envSchema = z.object({
   /** Foundry's Routescan (Chiliscan) verifier key; unused by the site itself. */
   CHILIZ_VERIFIER_API_KEY: optionalText,
   RELAYER_PRIVATE_KEY: optionalPrivateKey,
+  /** Refuse claims, and alert, while the relayer holds less than this on a chain. */
+  RELAYER_MIN_BALANCE: optionalBalance,
+  /** Where the low-balance alert is POSTed; a secret, like any webhook URL. */
+  RELAYER_ALERT_WEBHOOK_URL: optionalHttpUrl,
   UPSTASH_REDIS_REST_URL: optionalHttpUrl,
   UPSTASH_REDIS_REST_TOKEN: optionalText,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalText,
@@ -349,6 +366,51 @@ export function getTurnstileSecret(
     ]);
   }
   return parsed.data;
+}
+
+/** The balance below which the relayer refuses claims, when `RELAYER_MIN_BALANCE` is unset. */
+export const DEFAULT_RELAYER_MIN_BALANCE = "0.01";
+
+export type RelayerConfig = {
+  /** The relayer wallet's key. Server only: never log it, never return it. */
+  privateKey: `0x${string}` | undefined;
+  /** Native-currency units, e.g. "0.01". */
+  minBalance: string;
+  alertWebhookUrl: string | undefined;
+};
+
+/**
+ * The relayer's three variables, read on their own like the Turnstile secret
+ * so a malformed unrelated variable cannot stop a mint. The issues name the
+ * variable and what is wrong, never the value (one of them is a key).
+ */
+export function getRelayerConfig(
+  source: Record<string, string | undefined> = process.env,
+): RelayerConfig {
+  const issues: EnvIssue[] = [];
+  const read = <
+    K extends "RELAYER_PRIVATE_KEY" | "RELAYER_MIN_BALANCE" | "RELAYER_ALERT_WEBHOOK_URL",
+  >(
+    name: K,
+  ) => {
+    const parsed = envSchema.shape[name].safeParse(source[name]);
+    if (!parsed.success) {
+      issues.push({ variable: name, reason: parsed.error.issues[0]?.message ?? "is invalid" });
+      return undefined;
+    }
+    return parsed.data;
+  };
+  const privateKey = read("RELAYER_PRIVATE_KEY") as `0x${string}` | undefined;
+  const minBalance = read("RELAYER_MIN_BALANCE");
+  const alertWebhookUrl = read("RELAYER_ALERT_WEBHOOK_URL");
+  if (issues.length > 0) {
+    throw new EnvValidationError(issues);
+  }
+  return {
+    privateKey,
+    minBalance: minBalance ?? DEFAULT_RELAYER_MIN_BALANCE,
+    alertWebhookUrl,
+  };
 }
 
 /** Validated environment, read once per call. Only use on the server. */

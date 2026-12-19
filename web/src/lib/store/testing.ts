@@ -19,6 +19,22 @@ type SetEntry = { members: Set<string>; expiresAtMs: number };
 /** The expiry of an entry without a TTL. */
 const NO_EXPIRY = 0;
 
+/**
+ * The client's own habit: a stored string that parses as JSON comes back as the
+ * parsed value (an object, a number), and a missing key as `null`. Code that
+ * reads a stored JSON record must therefore cope with an object.
+ */
+function asUpstashValue(value: string | undefined): unknown {
+  if (value === undefined) {
+    return null;
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
 export class FakeRedis {
   readonly data = new Map<string, Entry>();
   /** Redis sets (the mint units' tokens), beside the string entries. */
@@ -70,7 +86,13 @@ export class FakeRedis {
     return "OK";
   }
 
-  async getdel(key: string): Promise<string | null> {
+  async get(key: string): Promise<unknown> {
+    await null;
+    this.commands.push(`get ${key}`);
+    return asUpstashValue(this.living(key)?.value);
+  }
+
+  async getdel(key: string): Promise<unknown> {
     await null;
     this.commands.push(`getdel ${key}`);
     const entry = this.living(key);
@@ -78,7 +100,7 @@ export class FakeRedis {
       return null;
     }
     this.data.delete(key);
-    return entry.value;
+    return asUpstashValue(entry.value);
   }
 
   async eval(script: string, keys: string[], args: unknown[]): Promise<unknown> {

@@ -3,6 +3,8 @@ import { handleClaim } from "@/lib/pov/handlers";
 
 // Per-request, per-visitor answers: nothing here may be cached or prerendered.
 export const dynamic = "force-dynamic";
+// A claim may wait its turn in the relayer's queue and then send: well past the default.
+export const maxDuration = 30;
 
 export function POST(request: Request): Promise<Response> {
   return handleClaim(request, getPovDeps);

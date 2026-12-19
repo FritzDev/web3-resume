@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import type { MintRecord } from "./types";
 
 /**
  * Guards and time helpers shared by both `AbuseStore` implementations. The
@@ -63,4 +65,45 @@ export function requireUtcDay(day: string): void {
 export function nextUtcMidnight(nowMs: number): number {
   const now = new Date(nowMs);
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) / 1000;
+}
+
+/** A lock name is chosen by this codebase, never by a visitor: letters, digits, `:` and `-`. */
+const LOCK_NAME_PATTERN = /^[a-z0-9:-]{1,100}$/;
+
+export function requireLockName(name: string): void {
+  if (typeof name !== "string" || !LOCK_NAME_PATTERN.test(name)) {
+    throw new RangeError("lock name must be 1 to 100 of a-z, 0-9, ':' and '-'");
+  }
+}
+
+/** A transaction hash in the one spelling the store keys by: lower-case. */
+const TX_HASH_PATTERN = /^0x[0-9a-f]{64}$/;
+
+export function requireTxHash(txHash: string): void {
+  if (typeof txHash !== "string" || !TX_HASH_PATTERN.test(txHash)) {
+    throw new RangeError("txHash must be a lower-case 0x-prefixed 32-byte hex string");
+  }
+}
+
+const recordSchema = z.strictObject({
+  pending: z.strictObject({
+    wallet: z.string().regex(WALLET_PATTERN),
+    chainId: z.int().positive(),
+    token: z.string().regex(TOKEN_PATTERN),
+  }),
+  quota: z.strictObject({
+    chainId: z.int().positive(),
+    day: z.string().regex(UTC_DAY_PATTERN),
+    token: z.string().regex(TOKEN_PATTERN),
+  }),
+  hashes: z.array(z.string().regex(TX_HASH_PATTERN)).min(1).max(10),
+  sentAt: z.int().nonnegative(),
+});
+
+/**
+ * A stored record read back, or an error: the value comes from Redis as plain
+ * JSON, and a release acts on what it holds, so nothing unchecked reaches one.
+ */
+export function parseMintRecord(value: unknown): MintRecord {
+  return recordSchema.parse(typeof value === "string" ? JSON.parse(value) : value);
 }
