@@ -394,6 +394,12 @@ jobs:
           # Public test value: no real Reown project is contacted until a wallet
           # modal opens. The end-to-end server adds its mock connector at run time.
           NEXT_PUBLIC_REOWN_PROJECT_ID: ci-public-test-project-id
+          # The end-to-end shards serve this build, and the chains the claim card
+          # offers are read while building: the same fake fixture chains and public
+          # site key as web/playwright.config.ts, or the card has no chain to claim on.
+          NEXT_PUBLIC_POV_CHAIN_IDS: 88888,8453
+          POV_DEPLOYMENTS_DIR: ${{ github.workspace }}/web/e2e/fixtures/deployments
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: e2e-public-site-key
 
       - name: Upload the build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
