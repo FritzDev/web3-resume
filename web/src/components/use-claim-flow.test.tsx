@@ -269,6 +269,48 @@ describe("useClaimFlow", () => {
     expect(flow()).toMatchObject({ state: "error", busy: false });
   });
 
+  it("builds a fresh widget after a failed bot check, so Retry can succeed", async () => {
+    route({ "/api/pov/nonce": failing(500, { error: "error" }) });
+    widget.token.mockRejectedValueOnce(new Error("turnstile script failed"));
+    mount(wallet(makeActions()));
+    await settle();
+
+    act(() => flow().claim());
+    await settle();
+    expect(flow().state).toBe("error");
+    expect(widget.dispose).toHaveBeenCalledTimes(1);
+
+    act(() => flow().claim());
+    await settle();
+    expect(widget.create).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledWith("/api/pov/nonce", expect.anything());
+  });
+
+  it("ends the run when the wallet changes network during the bot check", async () => {
+    let release: (token: string) => void = () => undefined;
+    widget.token.mockImplementationOnce(
+      () => new Promise<string>((resolve) => (release = resolve)),
+    );
+    const actions = makeActions();
+    route({ "/api/pov/nonce": ok({ nonce: NONCE, deadline: 4_000_000_000 }) });
+    const view = mount(wallet(actions));
+    await settle();
+
+    act(() => flow().claim());
+    await settle();
+    expect(flow()).toMatchObject({ state: "ready", busy: true });
+
+    view.update(wallet(actions, 1002));
+    await settle();
+    expect(flow().state).toBe("wrong");
+
+    await act(async () => release("late"));
+    await settle();
+    expect(flow().state).toBe("wrong");
+    expect(actions.signTypedData).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("cancels a signature and ignores the answer that comes later", async () => {
     route({
       "/api/pov/nonce": ok({ nonce: NONCE, deadline: 4_000_000_000 }),

@@ -17,6 +17,8 @@ type TurnstileApi = {
       "error-callback": () => void;
       "expired-callback": () => void;
       "timeout-callback": () => void;
+      "before-interactive-callback": () => void;
+      "after-interactive-callback": () => void;
     },
   ) => string;
   execute: (widgetId: string) => void;
@@ -84,6 +86,9 @@ export function createTurnstileWidget(container: HTMLElement, siteKey: string): 
       "error-callback": () => settle({ error: new Error("turnstile error") }),
       "expired-callback": () => settle({ error: new Error("turnstile expired") }),
       "timeout-callback": () => settle({ error: new Error("turnstile timeout") }),
+      // The slot only takes room while Cloudflare asks the visitor to do something.
+      "before-interactive-callback": () => container.setAttribute("data-interactive", ""),
+      "after-interactive-callback": () => container.removeAttribute("data-interactive"),
     });
     return api;
   });

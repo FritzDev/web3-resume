@@ -2913,8 +2913,12 @@ textarea.input {
   justify-content: center;
 }
 
-.claim-challenge:empty {
-  display: none;
+/* Out of the flex gap until Cloudflare shows a challenge (the widget sets data-interactive). */
+.claim-challenge:not([data-interactive]) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 @container site (max-width: 1000px) {

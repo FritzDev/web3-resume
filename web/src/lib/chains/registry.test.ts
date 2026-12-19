@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { base, baseSepolia } from "viem/chains";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toViemChain } from "./index";
@@ -215,6 +215,16 @@ describe("defaultDeploymentsDir", () => {
     vi.stubEnv("POV_DEPLOYMENTS_DIR", "");
 
     expect(defaultDeploymentsDir()).toMatch(/contracts[\\/]deployments$/);
+  });
+
+  it("refuses POV_DEPLOYMENTS_DIR on a production deployment", () => {
+    vi.stubEnv("POV_DEPLOYMENTS_DIR", directory);
+    vi.stubEnv("VERCEL_ENV", "production");
+
+    expect(() => defaultDeploymentsDir()).toThrow(/POV_DEPLOYMENTS_DIR/);
+
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(defaultDeploymentsDir()).toBe(resolve(directory));
   });
 
   it("follows POV_DEPLOYMENTS_DIR, which the end-to-end suite uses for its fixtures", () => {

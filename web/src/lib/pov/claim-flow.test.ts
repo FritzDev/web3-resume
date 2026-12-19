@@ -12,7 +12,9 @@ import {
   POLL_INTERVAL_MS,
   phaseForFailure,
   runClaim,
+  TURNSTILE_TIMEOUT_MS,
 } from "./claim-flow";
+import { DROPPED_AFTER_MS, MAX_REPLACEMENTS, STUCK_AFTER_MS } from "./handlers";
 
 const ADDRESS = "0x00000000000000000000000000000000000a11ce" as const;
 const CONTRACT = "0x00000000000000000000000000000000000b0b00" as const;
@@ -94,6 +96,19 @@ describe("runClaim", () => {
     expect(deps.sleep).toHaveBeenCalledWith(POLL_INTERVAL_MS);
   });
 
+  it("ends a request that hangs as a network failure", async () => {
+    const hangs = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    );
+    await expect(
+      createClaimApi(hangs as unknown as typeof fetch, 20).status({ chainId: 1, txHash: TX }),
+    ).rejects.toMatchObject({ code: "network" });
+    expect(hangs).toHaveBeenCalledOnce();
+  });
+
   it("keeps polling through a failed status request", async () => {
     const { deps } = makeDeps({
       status: vi
@@ -117,6 +132,41 @@ describe("runClaim", () => {
     expect(vi.mocked(api.status).mock.calls.length).toBeLessThanOrEqual(
       POLL_GIVE_UP_MS / POLL_INTERVAL_MS,
     );
+  });
+
+  it("keeps polling longer than the relayer takes to replace or drop a mint", () => {
+    expect(POLL_GIVE_UP_MS).toBeGreaterThan(
+      STUCK_AFTER_MS * (MAX_REPLACEMENTS + 1) + DROPPED_AFTER_MS,
+    );
+  });
+
+  it("shows the token of a mint that confirms after 200 seconds", async () => {
+    const started = { pending: 0 };
+    const { deps } = makeDeps({
+      status: vi.fn(async () =>
+        started.pending++ < 100
+          ? { status: "pending" as const }
+          : { status: "confirmed" as const, txHash: TX, tokenId: "9" },
+      ),
+    });
+
+    expect((await phasesOf(deps)).at(-1)).toEqual({ kind: "claimed", txHash: TX, tokenId: "9" });
+  });
+
+  it("ends in error when the bot check never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, deps } = makeDeps();
+      vi.mocked(deps.turnstileToken).mockReturnValue(new Promise<string>(() => undefined));
+
+      const done = phasesOf(deps);
+      await vi.advanceTimersByTimeAsync(TURNSTILE_TIMEOUT_MS);
+
+      expect((await done).at(-1)).toEqual({ kind: "error" });
+      expect(api.nonce).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses a chain without a deployed contract before asking for anything", async () => {

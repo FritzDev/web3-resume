@@ -3,7 +3,7 @@ import { basename, resolve } from "node:path";
 import { cache } from "react";
 import type { Chain } from "viem";
 import * as viemChains from "viem/chains";
-import { parseEnv } from "../env";
+import { EnvValidationError, parseEnv } from "../env";
 import { DEFAULT_POV_CHAIN_ID, POV_CHAINS, type RegisteredChain } from "./index";
 
 /**
@@ -285,6 +285,12 @@ export function buildPovChainSetup(chains: readonly ServerPovChain[]): PovChainS
 export function defaultDeploymentsDir(): string {
   const override = process.env.POV_DEPLOYMENTS_DIR;
   if (override !== undefined && override !== "") {
+    // Fixture deployments hold fake addresses: a production deployment must not read them.
+    if (process.env.VERCEL_ENV === "production") {
+      throw new EnvValidationError([
+        { variable: "POV_DEPLOYMENTS_DIR", reason: "must stay unset on a production deployment" },
+      ]);
+    }
     return resolve(override);
   }
   const cwd = process.cwd();

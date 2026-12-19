@@ -7,6 +7,8 @@ type Options = {
   "error-callback": () => void;
   "expired-callback": () => void;
   "timeout-callback": () => void;
+  "before-interactive-callback": () => void;
+  "after-interactive-callback": () => void;
 };
 
 function install() {
@@ -121,6 +123,22 @@ describe("createTurnstileWidget", () => {
     document.head.innerHTML = "";
     createTurnstileWidget(document.createElement("div"), "k");
     expect(document.head.querySelectorAll("script")).toHaveLength(1);
+  });
+
+  it("marks the slot interactive only while Cloudflare asks the visitor to act", async () => {
+    const { createTurnstileWidget } = await freshModule();
+    const { api, rendered } = install();
+    const container = document.createElement("div");
+    const widget = createTurnstileWidget(container, "k");
+    answerScript("load", api);
+    void widget.token().catch(() => undefined);
+    await flush();
+
+    expect(container.hasAttribute("data-interactive")).toBe(false);
+    rendered[0]?.["before-interactive-callback"]();
+    expect(container.hasAttribute("data-interactive")).toBe(true);
+    rendered[0]?.["after-interactive-callback"]();
+    expect(container.hasAttribute("data-interactive")).toBe(false);
   });
 
   it("rejects when the script loads without defining turnstile", async () => {

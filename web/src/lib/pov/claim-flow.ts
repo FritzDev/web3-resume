@@ -81,8 +81,17 @@ export type ClaimInput = {
 
 /** How often the status endpoint is asked while a mint settles. */
 export const POLL_INTERVAL_MS = 2_000;
-/** After this long without a final answer the card shows `error`. */
-export const POLL_GIVE_UP_MS = 180_000;
+/**
+ * After this long without a final answer the card shows `error`. It must outlast
+ * the relayer's own patience (handlers.ts: a stuck mint is replaced after 90 s,
+ * twice, and an unknown hash counts as pending for 120 s), or a slow mint that
+ * succeeds confirms after the card gave up; a test pins it to those constants.
+ */
+export const POLL_GIVE_UP_MS = 420_000;
+/** The longest the bot check may take, interactive challenge included. */
+export const TURNSTILE_TIMEOUT_MS = 60_000;
+/** The longest one request to the claim API may take. */
+export const REQUEST_TIMEOUT_MS = 15_000;
 /** Seconds shown when the API says `rate_limited` without a `retryAfter`. */
 export const DEFAULT_RETRY_SECONDS = 30;
 
@@ -146,7 +155,7 @@ export async function runClaim(deps: ClaimDeps, input: ClaimInput, run: ClaimRun
 
   try {
     report({ kind: "verifying" });
-    const turnstileToken = await deps.turnstileToken();
+    const turnstileToken = await withTimeout(deps.turnstileToken(), TURNSTILE_TIMEOUT_MS);
     if (!run.isCurrent()) return;
 
     const { nonce, deadline } = await deps.api.nonce({
@@ -188,6 +197,23 @@ export async function runClaim(deps: ClaimDeps, input: ClaimInput, run: ClaimRun
   } catch (error) {
     report(phaseForFailure(error, deps.now()));
   }
+}
+
+/** Rejects with `error` when `work` takes longer than `ms`; the timer never outlives it. */
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ClaimApiError("error")), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 async function poll(
@@ -241,10 +267,16 @@ async function readError(response: Response): Promise<ClaimApiError> {
   return new ClaimApiError(typeof body.error === "string" ? body.error : "error", retryAfter);
 }
 
-async function send(fetcher: typeof fetch, input: string, init?: RequestInit): Promise<unknown> {
+async function send(
+  fetcher: typeof fetch,
+  timeoutMs: number,
+  input: string,
+  init?: RequestInit,
+): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetcher(input, init);
+    // A request that hangs (a stalled mobile connection) ends as a network failure.
+    response = await fetcher(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     throw new ClaimApiError("network");
   }
@@ -258,8 +290,17 @@ async function send(fetcher: typeof fetch, input: string, init?: RequestInit): P
   }
 }
 
-function post(fetcher: typeof fetch, path: string, body: unknown): Promise<unknown> {
-  return send(fetcher, path, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
+function post(
+  fetcher: typeof fetch,
+  timeoutMs: number,
+  path: string,
+  body: unknown,
+): Promise<unknown> {
+  return send(fetcher, timeoutMs, path, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  });
 }
 
 /** A string field of an untrusted JSON answer, or an `error` failure. */
@@ -272,10 +313,13 @@ function field(value: unknown, name: string): string {
 }
 
 /** The claim API over `fetch`. The answers are checked, not trusted. */
-export function createClaimApi(fetcher: typeof fetch = fetch): ClaimApi {
+export function createClaimApi(
+  fetcher: typeof fetch = fetch,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): ClaimApi {
   return {
     async nonce(body) {
-      const answer = await post(fetcher, "/api/pov/nonce", body);
+      const answer = await post(fetcher, timeoutMs, "/api/pov/nonce", body);
       const deadline = (answer as { deadline?: unknown } | null)?.deadline;
       if (typeof deadline !== "number") {
         throw new ClaimApiError("error");
@@ -283,12 +327,12 @@ export function createClaimApi(fetcher: typeof fetch = fetch): ClaimApi {
       return { nonce: field(answer, "nonce") as Hex, deadline };
     },
     async claim(body) {
-      const answer = await post(fetcher, "/api/pov/claim", body);
+      const answer = await post(fetcher, timeoutMs, "/api/pov/claim", body);
       return { txHash: field(answer, "txHash") as Hex };
     },
     async status({ chainId, txHash }) {
       const query = new URLSearchParams({ chainId: String(chainId), txHash });
-      const answer = await send(fetcher, `/api/pov/status?${query.toString()}`);
+      const answer = await send(fetcher, timeoutMs, `/api/pov/status?${query.toString()}`);
       const status = field(answer, "status");
       if (status === "confirmed") {
         return {

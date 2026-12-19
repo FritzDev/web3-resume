@@ -81,9 +81,23 @@ export function useClaimFlow({
     }
   }, [address, walletChainId, chains, endRun]);
 
-  // Show `already` before any signature: read the balance on the selected chain.
   const contract = selected.contractAddress;
   const selectedId = selected.id;
+
+  // A network switch in the wallet ends a run that has not reached the mint: its
+  // signature would name a chain the wallet is no longer on.
+  const phaseKind = phase.kind;
+  useEffect(() => {
+    if (
+      (phaseKind === "verifying" || phaseKind === "signing") &&
+      walletChainId !== undefined &&
+      walletChainId !== selectedId
+    ) {
+      endRun();
+    }
+  }, [phaseKind, walletChainId, selectedId, endRun]);
+
+  // Show `already` before any signature: read the balance on the selected chain.
   useEffect(() => {
     if (address === undefined || actions === null || contract === null) return;
     let stale = false;
@@ -153,8 +167,19 @@ export function useClaimFlow({
         if (siteKey === undefined || siteKey === "" || container.current === null) {
           throw new Error("the bot check is not configured");
         }
-        widget.current ??= createTurnstileWidget(container.current, siteKey);
-        return widget.current.token();
+        const current = widget.current ?? createTurnstileWidget(container.current, siteKey);
+        widget.current = current;
+        try {
+          return await current.token();
+        } catch (error) {
+          // A failed or timed-out check (a script that did not load stays failed) leaves
+          // a widget that cannot be trusted: the next attempt builds a fresh one.
+          if (widget.current === current) {
+            current.dispose();
+            widget.current = null;
+          }
+          throw error;
+        }
       },
       now: () => Date.now(),
       sleep,
