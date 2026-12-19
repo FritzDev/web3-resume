@@ -80,6 +80,57 @@ describe("createViemChainClient", () => {
     ).toBe(true);
   });
 
+  it("rejects, rather than answering invalid, when a smart-wallet signature cannot be checked because the RPC is down", async () => {
+    // Not recoverable as ECDSA, so only the chain could vouch for it. viem turns the
+    // transport failure into `false`; the claim must be retryable, not "signature rejected".
+    const publicClient = createPublicClient({
+      transport: custom({
+        async request() {
+          throw new Error("rpc down");
+        },
+      }),
+    });
+    const client = createViemChainClient(fakeChain(CHAIN_ID, CONTRACT), publicClient);
+    const wallet = testAccount().address;
+    const typedData = claimTypedData({
+      chainId: CHAIN_ID,
+      contract: CONTRACT,
+      wallet,
+      nonce: `0x${"00".repeat(32)}`,
+      deadline: 1_900_000_000,
+    });
+
+    await expect(
+      client.verifyClaim({ wallet, signature: `0x${"ab".repeat(100)}`, typedData }),
+    ).rejects.toThrow();
+  });
+
+  it("answers invalid when the chain responds and does not vouch for the signature", async () => {
+    const publicClient = createPublicClient({
+      transport: custom({
+        async request({ method }) {
+          if (method === "eth_chainId") {
+            return `0x${CHAIN_ID.toString(16)}`;
+          }
+          return "0x0";
+        },
+      }),
+    });
+    const client = createViemChainClient(fakeChain(CHAIN_ID, CONTRACT), publicClient);
+    const wallet = testAccount().address;
+    const typedData = claimTypedData({
+      chainId: CHAIN_ID,
+      contract: CONTRACT,
+      wallet,
+      nonce: `0x${"00".repeat(32)}`,
+      deadline: 1_900_000_000,
+    });
+
+    expect(
+      await client.verifyClaim({ wallet, signature: `0x${"ab".repeat(100)}`, typedData }),
+    ).toBe(false);
+  });
+
   it("builds its own public client from the chain's server RPC when none is given", () => {
     const client = createViemChainClient({
       ...fakeChain(CHAIN_ID, CONTRACT),

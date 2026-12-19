@@ -18,7 +18,10 @@ import type { ClaimTypedData } from "./typed-data";
  * not yet deployed).
  */
 export interface PovChainClient {
-  /** Whether `signature` is `wallet`'s signature of the typed data. */
+  /**
+   * Whether `signature` is `wallet`'s signature of the typed data. Rejects when
+   * the chain cannot be reached, so a `false` always means "checked and wrong".
+   */
   verifyClaim(parameters: {
     wallet: Address;
     signature: Hex;
@@ -30,7 +33,7 @@ export interface PovChainClient {
 
 const BALANCE_OF_ABI = parseAbi(["function balanceOf(address owner) view returns (uint256)"]);
 
-type ReadClient = Pick<PublicClient, "verifyTypedData" | "readContract">;
+type ReadClient = Pick<PublicClient, "verifyTypedData" | "readContract" | "getChainId">;
 
 export function createViemChainClient(
   chain: ServerPovChain,
@@ -40,8 +43,8 @@ export function createViemChainClient(
   }),
 ): PovChainClient {
   return {
-    verifyClaim({ wallet, signature, typedData }) {
-      return client.verifyTypedData({
+    async verifyClaim({ wallet, signature, typedData }) {
+      const valid = await client.verifyTypedData({
         address: wallet,
         signature,
         domain: typedData.domain,
@@ -49,6 +52,15 @@ export function createViemChainClient(
         primaryType: typedData.primaryType,
         message: typedData.message,
       });
+      if (!valid) {
+        // viem answers `false` for a smart-contract wallet's signature when the RPC call
+        // that would vouch for it fails (timeout, 5xx), exactly as for a bad signature.
+        // Make the endpoint answer before trusting the `false`: a transport error
+        // propagates and the route maps it to a retryable 502. A signature that
+        // recovers locally (an EOA's) never reaches this call.
+        await client.getChainId();
+      }
+      return valid;
     },
     balanceOf(contract, wallet) {
       return client.readContract({

@@ -140,7 +140,16 @@ async function ignoreFailure(task: Promise<void>): Promise<void> {
   }
 }
 
-/** `POST /api/pov/nonce`: a single-use nonce, after the bot check. */
+/**
+ * `POST /api/pov/nonce`: a single-use nonce, after the bot check.
+ *
+ * The nonce is deliberately not bound to the `address` in the body: it is an
+ * anti-replay token, and what ties a claim to a wallet and a chain is the
+ * EIP-712 signature checked by `handleClaim` (wallet, nonce, deadline, chain
+ * id and contract are all signed). `address` is only checked here so a
+ * malformed request is refused before it spends an allowance or a Turnstile
+ * solve.
+ */
 export async function handleNonce(request: Request, resolveDeps: () => PovDeps): Promise<Response> {
   try {
     const deps = resolveDeps();
