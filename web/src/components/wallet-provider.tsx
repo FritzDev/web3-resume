@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { RegisteredChain } from "@/lib/chains";
 import type { Mode } from "@/lib/mode";
-import type { WalletAccount, WalletModal } from "@/lib/wallet/types";
+import type { WalletAccount, WalletActions, WalletModal } from "@/lib/wallet/types";
 
 export type WalletContextValue = {
   /** Opens the AppKit modal, or `null` while the wallet is unavailable. */
@@ -23,6 +23,8 @@ export type WalletContextValue = {
   reason: string | null;
   /** The connected wallet, or `null`. Plain data: no wagmi hook reaches the header. */
   account: WalletAccount | null;
+  /** What the claim card asks of the wallet; `null` while the wallet is unavailable. */
+  actions: WalletActions | null;
 };
 
 /**
@@ -33,6 +35,7 @@ export const WalletContext = createContext<WalletContextValue>({
   open: null,
   reason: "Wallet connection is unavailable.",
   account: null,
+  actions: null,
 });
 
 /** The connect buttons read this; outside a provider they stay disabled. */
@@ -101,6 +104,7 @@ export function WalletProvider({
   const [mounted, setMounted] = useState(false);
   const [modal, setModal] = useState<WalletModal | null>(null);
   const [account, setAccount] = useState<WalletAccount | null>(null);
+  const [actions, setActions] = useState<WalletActions | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -142,6 +146,7 @@ export function WalletProvider({
     setFailed(true);
     // A torn-down runtime cannot disconnect; fall back to the disabled connect pair.
     setAccount(null);
+    setActions(null);
   }, []);
 
   const open = useMemo<(() => void) | null>(() => {
@@ -164,8 +169,8 @@ export function WalletProvider({
         : "Wallet connection is starting.";
 
   const value = useMemo<WalletContextValue>(
-    () => ({ open, reason, account }),
-    [open, reason, account],
+    () => ({ open, reason, account, actions }),
+    [open, reason, account, actions],
   );
   const canStart = projectId !== null && !failed;
 
@@ -186,6 +191,7 @@ export function WalletProvider({
               e2eMockWallet={e2eMockWallet}
               onReady={handleReady}
               onAccount={handleAccount}
+              onActions={setActions}
             />
           </Suspense>
         </WalletRuntimeBoundary>

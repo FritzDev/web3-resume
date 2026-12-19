@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { base, baseSepolia } from "viem/chains";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toViemChain } from "./index";
 import {
   buildPovChainSetup,
   ChainRegistryError,
+  defaultDeploymentsDir,
   loadServerPovChains,
   readDeployment,
   toPovChain,
@@ -202,5 +203,23 @@ describe("preview setup", () => {
     expect(setup.chains[1]?.id).toBe(base.id);
     expect(setup.defaultChainId).toBe(8453);
     expect(setup.chains.every((chain) => chain.contractAddress === null)).toBe(true);
+  });
+});
+
+describe("defaultDeploymentsDir", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is contracts/deployments of the repository", () => {
+    vi.stubEnv("POV_DEPLOYMENTS_DIR", "");
+
+    expect(defaultDeploymentsDir()).toMatch(/contracts[\\/]deployments$/);
+  });
+
+  it("follows POV_DEPLOYMENTS_DIR, which the end-to-end suite uses for its fixtures", () => {
+    vi.stubEnv("POV_DEPLOYMENTS_DIR", directory);
+
+    expect(defaultDeploymentsDir()).toBe(directory);
   });
 });

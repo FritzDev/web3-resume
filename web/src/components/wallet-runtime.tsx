@@ -4,13 +4,25 @@ import { type AppKitOptions, createAppKit, useAppKitTheme } from "@reown/appkit/
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Chain } from "viem";
-import { cookieToInitialState, useConnection, useDisconnect, WagmiProvider } from "wagmi";
+import {
+  cookieToInitialState,
+  useConfig,
+  useConnection,
+  useDisconnect,
+  WagmiProvider,
+} from "wagmi";
+import { readContract, signTypedData, switchChain } from "wagmi/actions";
 import { useMode } from "@/components/mode-provider";
 import { WalletModeSync } from "@/components/wallet-mode-sync";
 import { type RegisteredChain, toViemChain } from "@/lib/chains";
 import { connectedAccount } from "@/lib/wallet/account";
 import { createWalletAdapter } from "@/lib/wallet/config";
-import type { WalletAccount, WalletModal, WalletRuntimeProps } from "@/lib/wallet/types";
+import type {
+  WalletAccount,
+  WalletActions,
+  WalletModal,
+  WalletRuntimeProps,
+} from "@/lib/wallet/types";
 
 /** The Playwright-only module, loaded on demand so it stays out of the wallet chunk. */
 type E2EWalletModule = typeof import("@/lib/wallet/testing");
@@ -85,6 +97,47 @@ function WalletAccountSync({
   return null;
 }
 
+/** The one contract call the site makes from the browser. */
+const BALANCE_OF_ABI = [
+  {
+    type: "function",
+    name: "balanceOf",
+    stateMutability: "view",
+    inputs: [{ name: "owner", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+] as const;
+
+/** Publishes what the claim card asks of the wallet: switch, sign, and read the balance. */
+function WalletActionsSync({ onActions }: { onActions: (actions: WalletActions | null) => void }) {
+  const config = useConfig();
+  const { address } = useConnection();
+
+  useEffect(() => {
+    onActions({
+      async switchChain(chainId) {
+        await switchChain(config, { chainId });
+      },
+      signTypedData: (typedData) =>
+        signTypedData(config, {
+          ...typedData,
+          ...(address === undefined ? {} : { account: address }),
+        }),
+      balanceOf: (chainId, contract, owner) =>
+        readContract(config, {
+          chainId,
+          address: contract,
+          abi: BALANCE_OF_ABI,
+          functionName: "balanceOf",
+          args: [owner],
+        }),
+    });
+    return () => onActions(null);
+  }, [config, address, onActions]);
+
+  return null;
+}
+
 type RuntimeInstance = {
   adapter: ReturnType<typeof createWalletAdapter>;
   modal: WalletModal;
@@ -107,6 +160,7 @@ function WalletRuntimeInstance({
   e2eWallet,
   onReady,
   onAccount,
+  onActions,
 }: WalletRuntimeProps & { e2eWallet: E2EWalletModule | null }) {
   const [queryClient] = useState(() => new QueryClient());
   const runtime = useRef<RuntimeInstance | null>(null);
@@ -201,6 +255,7 @@ function WalletRuntimeInstance({
       <QueryClientProvider client={queryClient}>
         <WalletModeSync initialMode={initialMode} />
         <WalletAccountSync chains={chains} onAccount={onAccount} />
+        <WalletActionsSync onActions={onActions} />
         <WalletThemeSync />
       </QueryClientProvider>
     </WagmiProvider>

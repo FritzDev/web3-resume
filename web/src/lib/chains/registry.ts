@@ -277,8 +277,16 @@ export function buildPovChainSetup(chains: readonly ServerPovChain[]): PovChainS
   };
 }
 
-/** `contracts/deployments`, next to the `web` workspace. */
+/**
+ * `contracts/deployments`, next to the `web` workspace. `POV_DEPLOYMENTS_DIR`
+ * points the build at another folder: the end-to-end suite uses it for fixture
+ * deployments, so it never needs a real contract.
+ */
 export function defaultDeploymentsDir(): string {
+  const override = process.env.POV_DEPLOYMENTS_DIR;
+  if (override !== undefined && override !== "") {
+    return resolve(override);
+  }
   const cwd = process.cwd();
   const repositoryRoot = basename(cwd) === "web" ? resolve(cwd, "..") : cwd;
   return resolve(repositoryRoot, "contracts", "deployments");
