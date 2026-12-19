@@ -233,7 +233,7 @@ describe("GET /api/pov/status", () => {
       expect(harness.sped).toEqual([]);
     });
 
-    it("is replaced once, and the status reports the replacement's hash", async () => {
+    it("is replaced once, and the status keeps answering with the hash the visitor holds", async () => {
       const { txHash } = await claim();
       harness.setTxState(txHash, { state: "pending" });
       harness.setTxState(REPLACEMENT_HASH, { state: "pending" });
@@ -244,11 +244,96 @@ describe("GET /api/pov/status", () => {
 
       expect(harness.sped).toEqual([txHash]);
       expect(first.body).toEqual({ status: "pending", txHash });
-      // The next poll sees both hashes, and the newest is the one to link to.
-      expect(second.body).toEqual({ status: "pending", txHash: REPLACEMENT_HASH });
+      // The record is keyed by the hash the claim returned: that is the one to poll.
+      expect(second.body).toEqual({ status: "pending", txHash });
       const record = await harness.store.loadMintRecord(CHAIN_ID, txHash);
       expect(record?.hashes).toEqual([txHash, REPLACEMENT_HASH]);
       expect(record?.sentAt).toBe(harness.nowSeconds() * 1000);
+    });
+
+    it("settles through the hash it was given once the replacement is mined, and frees the wallet", async () => {
+      const { signed, txHash } = await claim();
+      harness.setTxState(txHash, { state: "pending" });
+      harness.setTxState(REPLACEMENT_HASH, { state: "pending" });
+      harness.advance(STUCK_AFTER_MS / 1000);
+      await status(CHAIN_ID, txHash);
+      const polled = (await status(CHAIN_ID, txHash)).body.txHash as string;
+      harness.setTxState(txHash, { state: "unknown" });
+      harness.setTxState(REPLACEMENT_HASH, { state: "confirmed", tokenId: 7n });
+
+      const { body } = await status(CHAIN_ID, polled);
+
+      expect(body).toEqual({ status: "confirmed", txHash: REPLACEMENT_HASH, tokenId: "7" });
+      expect(await harness.store.loadMintRecord(CHAIN_ID, txHash)).toBeNull();
+      expect(await walletIsFree(signed.account.address.toLowerCase())).toBe(true);
+    });
+
+    it("fails the mint through the hash it was given when every hash was dropped", async () => {
+      const { signed, txHash } = await claim();
+      const unitsBefore = await unitsLeft();
+      harness.setTxState(txHash, { state: "pending" });
+      harness.setTxState(REPLACEMENT_HASH, { state: "pending" });
+      harness.advance(STUCK_AFTER_MS / 1000);
+      await status(CHAIN_ID, txHash);
+      const polled = (await status(CHAIN_ID, txHash)).body.txHash as string;
+      harness.setTxState(txHash, { state: "unknown" });
+      harness.setTxState(REPLACEMENT_HASH, { state: "unknown" });
+      harness.advance(DROPPED_AFTER_MS / 1000);
+
+      const { response, body } = await status(CHAIN_ID, polled);
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual({ status: "failed", txHash });
+      expect(await walletIsFree(signed.account.address.toLowerCase())).toBe(true);
+      expect(await unitsLeft()).toBe(unitsBefore + 1);
+    });
+
+    it("decides again on the record it holds after taking the lock", async () => {
+      const { txHash } = await claim();
+      harness.setTxState(txHash, { state: "pending" });
+      harness.advance(STUCK_AFTER_MS / 1000);
+      // Another poll replaced the mint just before this one took the lock: the
+      // record this poll loaded is stale, and a second replacement is not due.
+      const realLoad = harness.store.loadMintRecord.bind(harness.store);
+      let loads = 0;
+      harness.store.loadMintRecord = async (chainId, hash) => {
+        const record = await realLoad(chainId, hash);
+        loads += 1;
+        if (loads === 1 && record !== null) {
+          await harness.store.saveMintRecord(
+            chainId,
+            hash,
+            {
+              ...record,
+              hashes: [...record.hashes, REPLACEMENT_HASH],
+              sentAt: harness.nowSeconds() * 1000,
+            },
+            MINT_RECORD_TTL_SECONDS,
+          );
+        }
+        return record;
+      };
+
+      await status(CHAIN_ID, txHash);
+
+      expect(harness.sped).toEqual([]);
+      expect((await realLoad(CHAIN_ID, txHash))?.hashes).toEqual([txHash, REPLACEMENT_HASH]);
+    });
+
+    it("does not bring back a record that settled while the poll waited for the lock", async () => {
+      const { txHash } = await claim();
+      harness.setTxState(txHash, { state: "pending" });
+      harness.advance(STUCK_AFTER_MS / 1000);
+      const realAcquire = harness.store.acquireLock.bind(harness.store);
+      harness.store.acquireLock = async (key, ttl) => {
+        await harness.store.takeMintRecord(CHAIN_ID, txHash);
+        return realAcquire(key, ttl);
+      };
+
+      await status(CHAIN_ID, txHash);
+
+      expect(harness.sped).toEqual([]);
+      expect(await harness.store.loadMintRecord(CHAIN_ID, txHash)).toBeNull();
     });
 
     it("is replaced at most a bounded number of times", async () => {
@@ -310,6 +395,15 @@ describe("GET /api/pov/status", () => {
         await harness.store.acquireLock(`replace:${CHAIN_ID}:${txHash.slice(2)}`, 5),
       ).not.toBeNull();
     });
+  });
+
+  it("answers 404 for a pooled transaction that is not one of the relayer's mints", async () => {
+    harness.setTxState(TX_HASH, { state: "foreign" });
+
+    const { response, body } = await status(CHAIN_ID, TX_HASH);
+
+    expect(response.status).toBe(404);
+    expect(body).toEqual({ error: "error" });
   });
 
   describe("rejections", () => {

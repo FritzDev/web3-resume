@@ -41,6 +41,7 @@ export type Fees = {
 };
 
 export type RelayerTransaction = Fees & {
+  from: Address;
   nonce: number;
   to: Address;
   input: Hex;
@@ -112,17 +113,30 @@ export function bumpFees(fees: Fees, percent: number): Fees {
   return result;
 }
 
-/** What nodes say when a nonce or a replacement collides; their wording varies by client. */
+/**
+ * What nodes say when a nonce or a replacement collides; their wording varies
+ * by client. "already known" is left out on purpose: it says the node holds
+ * this very transaction, so the send was accepted, and sending again would
+ * mint a second time.
+ */
 const RACE_PATTERN =
-  /nonce too low|nonce has already been used|replacement transaction underpriced|already known|fee too low|transaction underpriced|nonce too high/i;
+  /nonce too low|nonce has already been used|replacement transaction underpriced|fee too low|transaction underpriced|nonce too high/i;
 
-function isSendRace(error: unknown): boolean {
+export function isSendRace(error: unknown): boolean {
   if (!(error instanceof BaseError)) return false;
   return (
     error.walk((cause) => cause instanceof BaseError && RACE_PATTERN.test(cause.shortMessage)) !==
       null || RACE_PATTERN.test(error.details ?? "")
   );
 }
+
+/**
+ * How long one RPC request may take. Every call of a claim is bounded by it
+ * and none is retried by the transport, so the claim's worst case is a sum the
+ * relayer can budget (`CLAIM_WORST_CASE_MS`); retrying belongs to the relayer,
+ * which knows what is safe to repeat.
+ */
+export const RPC_TIMEOUT_MS = 4_000;
 
 export function createViemRelayerClient(
   chain: ServerPovChain,
@@ -131,7 +145,7 @@ export function createViemRelayerClient(
   const viemChain = toViemChain({ ...chain, rpcUrl: chain.serverRpcUrl });
   const publicClient = createPublicClient({
     chain: viemChain,
-    transport: http(chain.serverRpcUrl, { timeout: 10_000, retryCount: 1 }),
+    transport: http(chain.serverRpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }),
   });
   // No transport-level retry on a send: a request that timed out may have
   // reached the node, and sending it again could mint twice. The relayer
@@ -139,7 +153,7 @@ export function createViemRelayerClient(
   const walletClient = createWalletClient({
     account,
     chain: viemChain,
-    transport: http(chain.serverRpcUrl, { timeout: 10_000, retryCount: 0 }),
+    transport: http(chain.serverRpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }),
   });
 
   async function feesFor(percent: number): Promise<Fees> {
@@ -193,6 +207,7 @@ export function createViemRelayerClient(
         const transaction = await publicClient.getTransaction({ hash });
         if (transaction.to === null) return null;
         return {
+          from: transaction.from,
           nonce: transaction.nonce,
           to: transaction.to,
           input: transaction.input,

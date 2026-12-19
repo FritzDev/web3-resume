@@ -1,5 +1,6 @@
+import { BaseError } from "viem";
 import { describe, expect, it } from "vitest";
-import { bump, bumpFees } from "./relayer-client";
+import { bump, bumpFees, isSendRace } from "./relayer-client";
 
 describe("fee bumps", () => {
   it("raises a value by a percentage, rounding up so a tiny fee still grows", () => {
@@ -16,5 +17,24 @@ describe("fee bumps", () => {
     });
     expect(bumpFees({ gasPrice: 80n }, 50)).toEqual({ gasPrice: 120n });
     expect(bumpFees({}, 25)).toEqual({});
+  });
+});
+
+describe("which send failures are a race", () => {
+  const failure = (details: string) => new BaseError("The send failed", { details });
+
+  it.each(["nonce too low", "replacement transaction underpriced", "transaction underpriced"])(
+    "retries %s",
+    (details) => {
+      expect(isSendRace(failure(details))).toBe(true);
+    },
+  );
+
+  it("never retries `already known`: the node holds this very transaction, so it was accepted", () => {
+    expect(isSendRace(failure("already known"))).toBe(false);
+  });
+
+  it("does not retry what is not a node's answer", () => {
+    expect(isSendRace(new Error("nonce too low"))).toBe(false);
   });
 });

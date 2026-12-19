@@ -16,6 +16,7 @@ import {
   MintRevertedError,
   RELAYER_ABI,
   type RelayerChainClient,
+  RPC_TIMEOUT_MS,
   SendRaceError,
 } from "./relayer-client";
 
@@ -34,7 +35,20 @@ import {
 /** The send queue's lock: only its holder reads the account nonce and sends. */
 const SEND_LOCK_TTL_SECONDS = 30;
 /** How long a mint waits its turn behind other mints on the chain. */
-const LOCK_WAIT_MS = 15_000;
+const LOCK_WAIT_MS = 10_000;
+/**
+ * The slowest attempt: the estimate, then the send's own reads (fees, nonce)
+ * and the send, each bounded by the RPC timeout. An attempt starts only when
+ * this much still fits in the lock's life, so a holder never sends after its
+ * lock has lapsed and another instance has read the same pending nonce.
+ */
+const ATTEMPT_BUDGET_MS = 5 * RPC_TIMEOUT_MS;
+/**
+ * The longest a claim can take inside the relayer: the balance read, the wait
+ * for the lock, then the lock's whole life. The claim route's `maxDuration`
+ * must stay above it, with room for the signature checks and the store.
+ */
+export const CLAIM_WORST_CASE_MS = RPC_TIMEOUT_MS + LOCK_WAIT_MS + SEND_LOCK_TTL_SECONDS * 1000;
 const LOCK_POLL_MS = 100;
 /** Sends and simulations tried per mint: the first plus two retries. */
 export const MAX_SEND_ATTEMPTS = 3;
@@ -52,7 +66,7 @@ export type RelayerOptions = {
   account: PrivateKeyAccount;
   /** The registry, with server RPC overrides. */
   chains: () => readonly ServerPovChain[];
-  store: Pick<AbuseStore, "acquireLock" | "releaseLock" | "consumeQuota">;
+  store: Pick<AbuseStore, "acquireLock" | "releaseLock">;
   /** Native-currency units ("0.05"): the balance under which claims are refused. */
   minBalance: string;
   alert: (message: string) => Promise<void>;
@@ -107,9 +121,13 @@ export function createRelayer(options: RelayerOptions): Relayer {
   }
 
   async function alertLowBalance(chain: ServerPovChain, balance: bigint, threshold: bigint) {
+    let slot: Awaited<ReturnType<typeof store.acquireLock>> = null;
     try {
-      const turn = await store.consumeQuota(`relayer-alert:${chain.id}`, 1, ALERT_INTERVAL_SECONDS);
-      if (!turn.allowed) return;
+      // The hour's slot is a lock held for the hour, given back when the
+      // delivery fails: a webhook that is down for a minute must not silence
+      // the alert for the rest of the hour.
+      slot = await store.acquireLock(`relayer-alert:${chain.id}`, ALERT_INTERVAL_SECONDS);
+      if (slot === null) return;
       const { decimals, symbol } = chain.nativeCurrency;
       await options.alert(
         `Relayer ${account.address} is low on ${chain.name} (chain ${chain.id}): ` +
@@ -119,15 +137,25 @@ export function createRelayer(options: RelayerOptions): Relayer {
     } catch (error) {
       // An alert that cannot be sent must not change the answer to the claim.
       logFailure("alert", error);
+      if (slot !== null) {
+        await store
+          .releaseLock(slot)
+          .catch((failure: unknown) => logFailure("alert-slot", failure));
+      }
     }
   }
 
-  /** Waits for the chain's send lock, polling; `null` when the queue stays busy. */
+  /**
+   * Waits for the chain's send lock, polling; `null` when the queue stays busy.
+   * `expiresAt` is counted from before the successful request, so it is never
+   * later than the store's own expiry.
+   */
   async function acquireSendLock(chainId: number) {
     const giveUpAt = now() + LOCK_WAIT_MS;
     for (;;) {
+      const requestedAt = now();
       const lock = await store.acquireLock(`relayer:send:${chainId}`, SEND_LOCK_TTL_SECONDS);
-      if (lock !== null) return lock;
+      if (lock !== null) return { lock, expiresAt: requestedAt + SEND_LOCK_TTL_SECONDS * 1000 };
       if (now() >= giveUpAt) return null;
       await sleep(LOCK_POLL_MS);
     }
@@ -145,10 +173,13 @@ export function createRelayer(options: RelayerOptions): Relayer {
     client: RelayerChainClient,
     contract: Address,
     wallet: Address,
+    lockExpiresAt: number,
   ): Promise<Hex> {
-    const deadline = now() + SEND_LOCK_TTL_SECONDS * 1000 - 5000;
+    /** Another try, after its backoff, when a whole attempt still fits in the lock's life. */
+    const canRetry = (attempt: number) =>
+      attempt < MAX_SEND_ATTEMPTS - 1 &&
+      now() + RETRY_BACKOFF_MS * (attempt + 1) + ATTEMPT_BUDGET_MS <= lockExpiresAt;
     for (let attempt = 0; ; attempt++) {
-      const retryable = attempt < MAX_SEND_ATTEMPTS - 1 && now() < deadline;
       let gas: bigint;
       try {
         gas = await client.estimateMintGas(contract, wallet);
@@ -157,7 +188,7 @@ export function createRelayer(options: RelayerOptions): Relayer {
           throw revertToClaimError(error);
         }
         // Nothing was sent yet, so asking again is safe.
-        if (retryable) {
+        if (canRetry(attempt)) {
           await sleep(RETRY_BACKOFF_MS * (attempt + 1));
           continue;
         }
@@ -173,7 +204,7 @@ export function createRelayer(options: RelayerOptions): Relayer {
           bumpPercent: attempt * FEE_BUMP_PERCENT,
         });
       } catch (error) {
-        if (error instanceof SendRaceError && retryable) {
+        if (error instanceof SendRaceError && canRetry(attempt)) {
           await sleep(RETRY_BACKOFF_MS * (attempt + 1));
           continue;
         }
@@ -200,12 +231,13 @@ export function createRelayer(options: RelayerOptions): Relayer {
         throw new ClaimMintError("error", "The relayer balance could not be read");
       }
 
-      const lock = await acquireSendLock(chainId);
-      if (lock === null) {
+      const held = await acquireSendLock(chainId);
+      if (held === null) {
         throw new ClaimMintError("error", "The send queue is busy");
       }
+      const { lock, expiresAt } = held;
       try {
-        const txHash = await sendUnderLock(client, contract, wallet);
+        const txHash = await sendUnderLock(client, contract, wallet, expiresAt);
         console.info(`[relayer] sent mint on chain ${chainId}: ${txHash}`);
         return { txHash };
       } finally {
@@ -220,9 +252,13 @@ export function createRelayer(options: RelayerOptions): Relayer {
 
       const receipt = await client.getReceipt(txHash);
       if (receipt === null) {
-        return (await client.getTransaction(txHash)) === null
-          ? { state: "unknown" }
-          : { state: "pending" };
+        const pooled = await client.getTransaction(txHash);
+        if (pooled === null) return { state: "unknown" };
+        // Anyone can ask about any hash: a pooled transaction is the relayer's
+        // only when it sent it, to the contract.
+        return isAddressEqual(pooled.from, account.address) && isAddressEqual(pooled.to, contract)
+          ? { state: "pending" }
+          : { state: "foreign" };
       }
 
       // Only a transaction the relayer sent to the contract is the status

@@ -9,17 +9,20 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryAbuseStore } from "@/lib/store";
+import { CLAIM_CHAIN_READS } from "./chain-client";
 import { ClaimMintError } from "./minter";
-import { createRelayer, MAX_SEND_ATTEMPTS, type Relayer } from "./relayer";
+import { CLAIM_WORST_CASE_MS, createRelayer, MAX_SEND_ATTEMPTS, type Relayer } from "./relayer";
 import {
   MintRevertedError,
   RELAYER_ABI,
   type RelayerChainClient,
   type RelayerReceipt,
   type RelayerTransaction,
+  RPC_TIMEOUT_MS,
   SendRaceError,
 } from "./relayer-client";
 import { CHAIN_ID, CONTRACT, fakeChain, OTHER_CHAIN_ID, testAccount } from "./testing";
+import { SITEVERIFY_TIMEOUT_MS } from "./turnstile";
 
 const account = privateKeyToAccount(generatePrivateKey());
 const WALLET = testAccount().address;
@@ -103,7 +106,7 @@ function build(
       }),
     clientFor: () => chain,
     // A virtual clock that moves only when the relayer waits, but waits a real
-    // tick so other mints interleave: polling for 15 s costs milliseconds.
+    // tick so other mints interleave: polling for 10 s costs milliseconds.
     now: () => clock,
     sleep: async (milliseconds) => {
       sleeps.push(milliseconds);
@@ -192,6 +195,27 @@ describe("relayer.mint", () => {
       expect(JSON.stringify(errorLog.mock.calls)).not.toContain("secret-path");
     });
 
+    it("alerts again on the next claim when the delivery failed", async () => {
+      chain.balance = 0n;
+      let deliveries = 0;
+      build({
+        alert: async (message) => {
+          deliveries += 1;
+          if (deliveries === 1) throw new Error("webhook 503");
+          alerts.push(message);
+        },
+      });
+
+      await expect(mint()).rejects.toMatchObject({ code: "error" });
+      expect(alerts).toEqual([]);
+      await expect(mint()).rejects.toMatchObject({ code: "error" });
+      await expect(mint()).rejects.toMatchObject({ code: "error" });
+
+      // The failed delivery gave the hour's slot back; the delivered one keeps it.
+      expect(deliveries).toBe(2);
+      expect(alerts).toHaveLength(1);
+    });
+
     it("reads the threshold in the chain's own decimals", async () => {
       build({ minBalance: "0.5" });
       chain.balance = ETHER / 2n;
@@ -256,8 +280,8 @@ describe("relayer.mint", () => {
       await expect(mint()).rejects.toMatchObject({ code: "error" });
 
       expect(chain.sends).toEqual([]);
-      // It waited its 15 seconds in polls, not in one stretch.
-      expect(clock).toBeGreaterThanOrEqual(15_000);
+      // It waited its 10 seconds in polls, not in one stretch.
+      expect(clock).toBeGreaterThanOrEqual(10_000);
       expect(sleeps.length).toBeGreaterThan(10);
     });
 
@@ -346,6 +370,59 @@ describe("relayer.mint", () => {
     });
   });
 
+  describe("the lock's life", () => {
+    it("fits the worst case of a claim under the route's time limit", async () => {
+      const { maxDuration } = await import("@/app/api/pov/claim/route");
+
+      // Everything a claim waits on, one after the other: the bot check, the
+      // chain reads, then the relayer. Room is left for the store and the response.
+      const worstCase =
+        SITEVERIFY_TIMEOUT_MS + CLAIM_CHAIN_READS * RPC_TIMEOUT_MS + CLAIM_WORST_CASE_MS;
+      expect(worstCase + 10_000).toBeLessThanOrEqual(maxDuration * 1000);
+    });
+
+    it("does not retry an attempt that would run past the lock", async () => {
+      // A slow node: the estimate takes the whole attempt budget, then fails
+      // before anything was sent. A second attempt would end after the lock
+      // lapsed, so the mint stops instead of sending as a stranger to the queue.
+      let calls = 0;
+      chain.estimate = async () => {
+        calls += 1;
+        clock += 20_000;
+        throw new Error("rpc slow");
+      };
+
+      await expect(mint()).rejects.toMatchObject({ code: "error" });
+
+      expect(calls).toBe(1);
+      expect(chain.sends).toEqual([]);
+    });
+
+    it("retries while a whole attempt still fits", async () => {
+      let calls = 0;
+      chain.estimate = async () => {
+        calls += 1;
+        clock += 5_000;
+        if (calls === 1) throw new Error("rpc slow");
+        return 100_000n;
+      };
+
+      await expect(mint()).resolves.toEqual({ txHash: HASH });
+      expect(calls).toBe(2);
+    });
+
+    it("does not send a collision's retry once the lock is nearly over", async () => {
+      chain.send = async () => {
+        clock += 15_000;
+        throw new SendRaceError();
+      };
+
+      await expect(mint()).rejects.toMatchObject({ code: "error" });
+
+      expect(chain.sends).toHaveLength(1);
+    });
+  });
+
   it("never logs the key, however a failure is reported", async () => {
     chain.send = async () => {
       throw new Error(`failed with ${account.address}`);
@@ -409,6 +486,7 @@ describe("relayer.inspect", () => {
 
   it("is pending while the pool holds it, unknown when nothing does", async () => {
     chain.transactions.set(HASH, {
+      from: account.address,
       nonce: 1,
       to: CONTRACT,
       input: "0x",
@@ -419,6 +497,15 @@ describe("relayer.inspect", () => {
     await expect(relayer.inspect(CHAIN_ID, OTHER_HASH)).resolves.toEqual({ state: "unknown" });
   });
 
+  it("does not call a pooled transaction of another account or to another address its own", async () => {
+    const pooled = { nonce: 1, input: "0x", gas: 1n } as const;
+    chain.transactions.set(HASH, { ...pooled, from: WALLET, to: CONTRACT });
+    chain.transactions.set(OTHER_HASH, { ...pooled, from: account.address, to: WALLET });
+
+    await expect(relayer.inspect(CHAIN_ID, HASH)).resolves.toEqual({ state: "foreign" });
+    await expect(relayer.inspect(CHAIN_ID, OTHER_HASH)).resolves.toEqual({ state: "foreign" });
+  });
+
   it("refuses a chain the registry does not serve", async () => {
     await expect(relayer.inspect(OTHER_CHAIN_ID, HASH)).rejects.toBeInstanceOf(ClaimMintError);
   });
@@ -427,6 +514,7 @@ describe("relayer.inspect", () => {
 describe("relayer.speedUp", () => {
   it("sends the same transaction again, 25% dearer, and returns the new hash", async () => {
     const transaction: RelayerTransaction = {
+      from: account.address,
       nonce: 4,
       to: CONTRACT,
       input: "0xdead",

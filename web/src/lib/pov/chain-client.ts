@@ -8,6 +8,7 @@ import {
 } from "viem";
 import { toViemChain } from "@/lib/chains";
 import type { ServerPovChain } from "@/lib/chains/registry";
+import { RPC_TIMEOUT_MS } from "./relayer-client";
 import type { ClaimTypedData } from "./typed-data";
 
 /**
@@ -31,6 +32,14 @@ export interface PovChainClient {
   balanceOf(contract: Address, wallet: Address): Promise<bigint>;
 }
 
+/**
+ * The most RPC requests the claim makes before it reaches the relayer: the
+ * typed-data check, the chain id that vouches for a `false`, and the balance.
+ * Each is bounded by `RPC_TIMEOUT_MS` and not retried, so the claim's time
+ * budget is a sum a test can check against the route's `maxDuration`.
+ */
+export const CLAIM_CHAIN_READS = 3;
+
 const BALANCE_OF_ABI = parseAbi(["function balanceOf(address owner) view returns (uint256)"]);
 
 type ReadClient = Pick<PublicClient, "verifyTypedData" | "readContract" | "getChainId">;
@@ -39,7 +48,7 @@ export function createViemChainClient(
   chain: ServerPovChain,
   client: ReadClient = createPublicClient({
     chain: toViemChain({ ...chain, rpcUrl: chain.serverRpcUrl }),
-    transport: http(chain.serverRpcUrl, { timeout: 10_000, retryCount: 1 }),
+    transport: http(chain.serverRpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }),
   }),
 ): PovChainClient {
   return {

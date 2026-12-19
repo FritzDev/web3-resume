@@ -405,14 +405,18 @@ export async function handleStatus(
       logFailure("status", error);
       return upstreamFailure();
     }
-    const latest = hashes[hashes.length - 1] ?? txHash;
 
-    const confirmed = states.find((state) => state.state === "confirmed");
+    // The record is keyed by the hash the claim returned, so every answer keeps
+    // that hash: a client that polls with what it was given always finds its
+    // record. Only a confirmation names the hash that was mined, which may be
+    // a replacement; nothing is polled after it.
+    const confirmedAt = states.findIndex((state) => state.state === "confirmed");
+    const confirmed = states[confirmedAt];
     if (confirmed?.state === "confirmed") {
       await settleMint(deps, chainId, txHash, { status: "confirmed", tokenId: confirmed.tokenId });
       return respond(200, {
         status: "confirmed",
-        txHash: latest,
+        txHash: hashes[confirmedAt] ?? txHash,
         tokenId: confirmed.tokenId.toString(),
       });
     }
@@ -420,23 +424,23 @@ export async function handleStatus(
       if (record !== null) {
         await replaceIfStuck(deps, chainId, txHash, record);
       }
-      return respond(200, { status: "pending", txHash: latest });
+      return respond(200, { status: "pending", txHash });
     }
     // Only a record proves the hash is a mint this server sent: without one, a
     // hash that is not mined and not pooled — or is another account's — is not
     // this endpoint's to talk about.
     if (record === null) {
       if (states.every((state) => state.state === "reverted")) {
-        return respond(200, { status: "failed", txHash: latest });
+        return respond(200, { status: "failed", txHash });
       }
       return failure("error", 404);
     }
     const dropped = states.every((state) => state.state === "unknown");
     if (dropped && nowMs - record.sentAt < DROPPED_AFTER_MS) {
-      return respond(200, { status: "pending", txHash: latest });
+      return respond(200, { status: "pending", txHash });
     }
     await settleMint(deps, chainId, txHash, { status: "failed" });
-    return respond(200, { status: "failed", txHash: latest });
+    return respond(200, { status: "failed", txHash });
   } catch (error) {
     logFailure("status", error);
     return failure("error");
@@ -467,6 +471,10 @@ async function settleMint(
   await ignoreFailure(deps.store.releasePending(record.pending));
 }
 
+function isStuck(record: MintRecord, nowMs: number): boolean {
+  return record.hashes.length <= MAX_REPLACEMENTS && nowMs - record.sentAt >= STUCK_AFTER_MS;
+}
+
 /**
  * Sends a stuck transaction again at a higher fee, once its time is up. One
  * poll does it: the others find the lock taken and carry on.
@@ -477,7 +485,7 @@ async function replaceIfStuck(
   txHash: string,
   record: MintRecord,
 ): Promise<void> {
-  if (record.hashes.length > MAX_REPLACEMENTS || deps.now() - record.sentAt < STUCK_AFTER_MS) {
+  if (!isStuck(record, deps.now())) {
     return;
   }
   let lock: Awaited<ReturnType<AbuseStore["acquireLock"]>> = null;
@@ -486,12 +494,19 @@ async function replaceIfStuck(
     if (lock === null) {
       return;
     }
-    const latest = record.hashes[record.hashes.length - 1] as `0x${string}`;
+    // The record read before the lock may be stale: a poll that held the lock
+    // just before has replaced the transaction, or a settling poll took the
+    // record. Decide again on what the store holds now, and save only that.
+    const fresh = await deps.store.loadMintRecord(chainId, txHash);
+    if (fresh === null || !isStuck(fresh, deps.now())) {
+      return;
+    }
+    const latest = fresh.hashes[fresh.hashes.length - 1] as `0x${string}`;
     const replacement = (await deps.tracker.speedUp(chainId, latest)).toLowerCase();
     await deps.store.saveMintRecord(
       chainId,
       txHash,
-      { ...record, hashes: [...record.hashes, replacement], sentAt: deps.now() },
+      { ...fresh, hashes: [...fresh.hashes, replacement], sentAt: deps.now() },
       MINT_RECORD_TTL_SECONDS,
     );
   } catch (error) {
