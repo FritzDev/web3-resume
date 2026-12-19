@@ -204,6 +204,8 @@ export const envSchema = z.object({
   UPSTASH_REDIS_REST_TOKEN: optionalText,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalText,
   TURNSTILE_SECRET_KEY: optionalText,
+  /** Playwright only: reads the chain deployments from another folder. */
+  POV_DEPLOYMENTS_DIR: optionalText,
   POV_STATES_PAGE: z.preprocess(unsetIfEmpty, z.literal("1").optional()),
   /** Playwright only: adds the self-approving mock wallet to the build. */
   E2E_MOCK_WALLET: z.preprocess(unsetIfEmpty, z.literal("1").optional()),

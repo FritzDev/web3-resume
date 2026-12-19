@@ -37,7 +37,7 @@ export function HeaderStatesGallery() {
   }));
 
   const wallet = useMemo<WalletContextValue>(
-    () => ({ open: noop, reason: null, account }),
+    () => ({ open: noop, reason: null, account, actions: null }),
     [account],
   );
 

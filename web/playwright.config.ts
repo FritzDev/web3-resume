@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 import { E2E_SITE_URL } from "./e2e/site";
 
@@ -71,6 +72,12 @@ export default defineConfig({
       NEXT_PUBLIC_REOWN_PROJECT_ID: "e2e-public-test-project-id",
       // Tells the server to pass the mock connector the wallet-mode tests drive.
       E2E_MOCK_WALLET: "1",
+      // The claim card needs chains with a contract: these fixture deployments hold fake
+      // addresses, and the tests answer the chains' RPC calls and the claim API themselves.
+      NEXT_PUBLIC_POV_CHAIN_IDS: "88888,8453",
+      POV_DEPLOYMENTS_DIR: fileURLToPath(new URL("./e2e/fixtures/deployments", import.meta.url)),
+      // A public site key (fake): the tests replace Cloudflare's script with a stub.
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "e2e-public-site-key",
     },
     // Never let a leftover dev or stale server on the e2e port answer these tests.
     reuseExistingServer: false,
