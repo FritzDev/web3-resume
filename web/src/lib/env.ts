@@ -323,6 +323,34 @@ export function parseEnv(
   return { ...parsed.data, rpcUrls };
 }
 
+/**
+ * The Turnstile secret, read on its own like the Reown id so a malformed
+ * unrelated variable cannot decide whether the bot check runs. `undefined`
+ * means the check cannot run: only a non-production process may carry on
+ * without it (local dev and tests); a production one refuses, because a claim
+ * route with no bot check would be open to scripts.
+ */
+export function getTurnstileSecret(
+  source: Record<string, string | undefined> = process.env,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): string | undefined {
+  const parsed = envSchema.shape.TURNSTILE_SECRET_KEY.safeParse(source.TURNSTILE_SECRET_KEY);
+  if (!parsed.success) {
+    throw new EnvValidationError([
+      { variable: "TURNSTILE_SECRET_KEY", reason: parsed.error.issues[0]?.message ?? "is invalid" },
+    ]);
+  }
+  if (parsed.data === undefined && nodeEnv === "production") {
+    throw new EnvValidationError([
+      {
+        variable: "TURNSTILE_SECRET_KEY",
+        reason: "is required in production: the nonce route refuses requests it cannot bot-check",
+      },
+    ]);
+  }
+  return parsed.data;
+}
+
 /** Validated environment, read once per call. Only use on the server. */
 export function getServerEnv(): ServerEnv {
   return parseEnv();

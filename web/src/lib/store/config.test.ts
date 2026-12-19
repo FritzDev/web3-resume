@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLAIM_ABUSE_LIMITS, NONCE_TTL_SECONDS, PENDING_TTL_SECONDS } from "./config";
-import { claimIpKey } from "./ip";
+import { claimIpKey, nonceIpKey } from "./ip";
 
 describe("claim abuse limits", () => {
   it("holds the starting values of docs/PLAN.md §6", () => {
@@ -11,6 +11,8 @@ describe("claim abuse limits", () => {
       perIpPerHour: 3,
       pendingPerWalletAndChain: 1,
       perChainPerDay: 100,
+      // Beyond the plan: nonce requests, bounded so Turnstile is not hammered.
+      noncePerIpPerHour: 10,
     });
   });
 
@@ -32,5 +34,19 @@ describe("claimIpKey", () => {
     // Without a trustworthy IP every visitor shares one bucket: safer than a
     // per-visitor bucket the visitor picked themselves.
     expect(claimIpKey(null)).toBe("claim-ip:unknown");
+  });
+});
+
+describe("nonceIpKey", () => {
+  it("keeps the nonce quota apart from the claim quota of the same network", () => {
+    expect(nonceIpKey("203.0.113.7")).toBe("nonce-ip:203.0.113.7");
+    expect(nonceIpKey("203.0.113.7")).not.toBe(claimIpKey("203.0.113.7"));
+  });
+
+  it("buckets IPv6 per /64 and a missing IP together, like the claim key", () => {
+    expect(nonceIpKey("2001:db8:1234:5678:9abc:def0:1234:5678")).toBe(
+      nonceIpKey("2001:db8:1234:5678::1"),
+    );
+    expect(nonceIpKey(null)).toBe("nonce-ip:unknown");
   });
 });
