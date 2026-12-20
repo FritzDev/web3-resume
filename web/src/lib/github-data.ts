@@ -98,7 +98,10 @@ const CONTRIBUTION_LEVELS = {
 const responseSchema = z.object({
   data: z.object({
     user: z.object({
-      pinnedItems: z.object({ nodes: z.array(z.object({ name: z.string().min(1) })) }),
+      // A pinned item that errors (behind SAML enforcement, say) comes back as null.
+      pinnedItems: z.object({
+        nodes: z.array(z.object({ name: z.string().min(1) }).nullable()),
+      }),
       repositories: z.object({ nodes: z.array(repositoryNodeSchema) }),
       contributionsCollection: z.object({
         contributionCalendar: z.object({
@@ -258,7 +261,7 @@ export function normalizeGitHubResponse(
     languages: normalizeLanguages(shown),
     repositories: selectRepositories(
       user.repositories.nodes,
-      user.pinnedItems.nodes.map((node) => node.name),
+      user.pinnedItems.nodes.flatMap((node) => (node === null ? [] : [node.name])),
       config,
     ),
   };

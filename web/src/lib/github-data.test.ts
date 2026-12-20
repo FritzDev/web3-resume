@@ -139,6 +139,17 @@ describe("normalizeGitHubResponse: rejections", () => {
     expect(normalizeGitHubResponse(payload)).toEqual(normalizeGitHubResponse(clone(normal)));
   });
 
+  it("drops a pinned item that errored to null and keeps the rest", () => {
+    const payload = clone(normal);
+    payload.data.user.pinnedItems.nodes = [null, { name: "etoile-gym" }] as never;
+    const withErrors = { ...payload, errors: [{ message: "SAML enforcement on one pinned item" }] };
+
+    const data = normalizeGitHubResponse(withErrors);
+
+    expect(data.repositories.map((repository) => repository.name)).toContain("etoile-gym");
+    expect(data.repositories.length).toBeGreaterThan(1);
+  });
+
   it("rejects GraphQL errors without a user", () => {
     const payload = { data: { user: null }, errors: [{ message: "Could not resolve to a User" }] };
 
