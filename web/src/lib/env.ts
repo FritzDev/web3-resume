@@ -144,6 +144,27 @@ const optionalDailyCap = z.preprocess(
     .optional(),
 );
 
+/**
+ * A French SIRET is 14 digits, usually written in groups; the spaces are
+ * dropped so the page shows one canonical form.
+ */
+const optionalBusinessId = z.preprocess(
+  (value) => (typeof value === "string" ? unsetIfEmpty(value.replace(/[\s.]/g, "")) : value),
+  z
+    .string()
+    .regex(/^[0-9]{14}$/, "must be a 14-digit SIRET number")
+    .optional(),
+);
+/** An intra-community VAT number: two letters then up to twelve letters or digits. */
+const optionalVatId = z.preprocess(
+  (value) =>
+    typeof value === "string" ? unsetIfEmpty(value.replace(/[\s.]/g, "").toUpperCase()) : value,
+  z
+    .string()
+    .regex(/^[A-Z]{2}[A-Z0-9]{2,12}$/, "must look like FR12345678901")
+    .optional(),
+);
+
 const optionalEmail = z.preprocess(unsetIfEmpty, z.email().optional());
 const optionalAddress = z.preprocess(
   unsetIfEmpty,
@@ -215,6 +236,9 @@ export const envSchema = z.object({
   RESEND_API_KEY: optionalText,
   CONTACT_FROM_EMAIL: optionalEmail,
   CONTACT_TO_EMAIL: optionalEmail,
+  /** Public registration numbers for the legal notice; each row shows only when set. */
+  LEGAL_BUSINESS_ID: optionalBusinessId,
+  LEGAL_VAT_ID: optionalVatId,
 });
 
 /**
@@ -531,6 +555,39 @@ export function getReownProjectId(
     ]);
   }
   return parsed.data;
+}
+
+export type LegalIdentifiers = {
+  /** SIRET, 14 digits, or undefined while the owner has not set it. */
+  businessId: string | undefined;
+  /** Intra-community VAT number, or undefined while the owner has not set it. */
+  vatId: string | undefined;
+};
+
+/**
+ * The registration numbers the legal notice prints, read on their own so an
+ * unrelated malformed variable cannot take the page down. Both are public by
+ * nature (a SIRET is searchable in the national register); a malformed value is
+ * refused rather than printed.
+ */
+export function getLegalIdentifiers(
+  source: Record<string, string | undefined> = process.env,
+): LegalIdentifiers {
+  const issues: EnvIssue[] = [];
+  const read = (variable: "LEGAL_BUSINESS_ID" | "LEGAL_VAT_ID"): string | undefined => {
+    const parsed = envSchema.shape[variable].safeParse(source[variable]);
+    if (parsed.success) {
+      return parsed.data;
+    }
+    issues.push({ variable, reason: parsed.error.issues[0]?.message ?? "is invalid" });
+    return undefined;
+  };
+
+  const identifiers = { businessId: read("LEGAL_BUSINESS_ID"), vatId: read("LEGAL_VAT_ID") };
+  if (issues.length > 0) {
+    throw new EnvValidationError(issues);
+  }
+  return identifiers;
 }
 
 /** Local fallback so a dev build has absolute URLs before SITE_URL is set. */

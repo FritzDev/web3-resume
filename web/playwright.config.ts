@@ -82,6 +82,9 @@ export default defineConfig({
       ),
       // A public site key (fake): the tests replace Cloudflare's script with a stub.
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: "e2e-public-site-key",
+      // Fake registration numbers, so the legal notice's optional rows are covered.
+      LEGAL_BUSINESS_ID: "12345678900012",
+      LEGAL_VAT_ID: "FRAB123456789",
     },
     // Never let a leftover dev or stale server on the e2e port answer these tests.
     reuseExistingServer: false,

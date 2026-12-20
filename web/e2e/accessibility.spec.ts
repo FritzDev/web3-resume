@@ -297,7 +297,15 @@ test.describe("accessibility scan", () => {
   }
 
   test("renders no email address or phone number", async ({ page }) => {
-    for (const path of ["/en", "/fr", "/en/no-such-page"]) {
+    for (const path of [
+      "/en",
+      "/fr",
+      "/en/privacy",
+      "/fr/privacy",
+      "/en/legal",
+      "/fr/legal",
+      "/en/no-such-page",
+    ]) {
       await page.goto(path);
 
       // Visible text, checked separately from the head and JSON-LD so a

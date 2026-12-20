@@ -7,6 +7,7 @@ import {
   envSchema,
   getContactConfig,
   getGitHubConfig,
+  getLegalIdentifiers,
   getRelayerConfig,
   getReownProjectId,
   getSiteUrl,
@@ -59,6 +60,40 @@ describe("parseEnv", () => {
       getReownProjectId({ NEXT_PUBLIC_REOWN_PROJECT_ID: " public-test-id " }, "development"),
     ).toBe("public-test-id");
     expect(() => getReownProjectId({}, "production")).toThrow(EnvValidationError);
+  });
+
+  it("reads the legal identifiers on their own, normalising spaces and case", () => {
+    expect(getLegalIdentifiers({})).toEqual({ businessId: undefined, vatId: undefined });
+    expect(getLegalIdentifiers({ LEGAL_BUSINESS_ID: "  ", LEGAL_VAT_ID: "" })).toEqual({
+      businessId: undefined,
+      vatId: undefined,
+    });
+    expect(
+      getLegalIdentifiers({
+        LEGAL_BUSINESS_ID: " 123 456 789 00012 ",
+        LEGAL_VAT_ID: "fr 12 345 678 901",
+      }),
+    ).toEqual({ businessId: "12345678900012", vatId: "FR12345678901" });
+  });
+
+  it("refuses a malformed legal identifier and names every bad one", () => {
+    const error = (() => {
+      try {
+        getLegalIdentifiers({ LEGAL_BUSINESS_ID: "12345", LEGAL_VAT_ID: "!!" });
+      } catch (caught) {
+        return caught as EnvValidationError;
+      }
+      throw new Error("expected a rejection");
+    })();
+
+    expect(error).toBeInstanceOf(EnvValidationError);
+    expect(error.issues.map((issue) => issue.variable)).toEqual([
+      "LEGAL_BUSINESS_ID",
+      "LEGAL_VAT_ID",
+    ]);
+    expect(() =>
+      getLegalIdentifiers({ LEGAL_VAT_ID: "FR12345678901", CONTACT_TO_EMAIL: "zzz" }),
+    ).not.toThrow();
   });
 
   it("reads the Turnstile secret on its own and requires it in production", () => {

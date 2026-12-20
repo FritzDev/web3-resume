@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildHomeMetadata, buildLayoutMetadata, buildRobots, buildSitemap, OG_IMAGE } from "./seo";
+import {
+  buildDocumentMetadata,
+  buildHomeMetadata,
+  buildLayoutMetadata,
+  buildRobots,
+  buildSitemap,
+  OG_IMAGE,
+} from "./seo";
 
 const siteUrl = new URL("https://resume.test");
 
@@ -87,27 +94,70 @@ describe("buildHomeMetadata", () => {
 });
 
 describe("buildSitemap", () => {
-  it("lists both locales with the other language as an alternate", () => {
-    const languages = {
-      en: "https://resume.test/en",
-      fr: "https://resume.test/fr",
-      "x-default": "https://resume.test/en",
-    };
+  const alternates = (path: string) => ({
+    languages: {
+      en: `https://resume.test/en${path}`,
+      fr: `https://resume.test/fr${path}`,
+      "x-default": `https://resume.test/en${path}`,
+    },
+  });
 
+  it("lists the home page and both documents in each locale, with the other language as an alternate", () => {
     expect(buildSitemap(siteUrl)).toEqual([
       {
         url: "https://resume.test/en",
         changeFrequency: "monthly",
         priority: 1,
-        alternates: { languages },
+        alternates: alternates(""),
       },
       {
         url: "https://resume.test/fr",
         changeFrequency: "monthly",
         priority: 0.8,
-        alternates: { languages },
+        alternates: alternates(""),
+      },
+      {
+        url: "https://resume.test/en/privacy",
+        changeFrequency: "yearly",
+        priority: 0.3,
+        alternates: alternates("/privacy"),
+      },
+      {
+        url: "https://resume.test/fr/privacy",
+        changeFrequency: "yearly",
+        priority: 0.3,
+        alternates: alternates("/privacy"),
+      },
+      {
+        url: "https://resume.test/en/legal",
+        changeFrequency: "yearly",
+        priority: 0.3,
+        alternates: alternates("/legal"),
+      },
+      {
+        url: "https://resume.test/fr/legal",
+        changeFrequency: "yearly",
+        priority: 0.3,
+        alternates: alternates("/legal"),
       },
     ]);
+  });
+});
+
+describe("buildDocumentMetadata", () => {
+  it("gives each document its own canonical URL and hreflang alternates", () => {
+    const metadata = buildDocumentMetadata({ ...input, locale: "fr", kind: "legalNotice" });
+
+    expect(metadata.title).toBe(input.title);
+    expect(metadata.alternates).toEqual({
+      canonical: "https://resume.test/fr/legal",
+      languages: {
+        en: "https://resume.test/en/legal",
+        fr: "https://resume.test/fr/legal",
+        "x-default": "https://resume.test/en/legal",
+      },
+    });
+    expect(metadata.openGraph).toMatchObject({ url: "https://resume.test/fr/legal" });
   });
 });
 

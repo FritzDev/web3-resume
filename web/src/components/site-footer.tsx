@@ -8,15 +8,19 @@ export type FooterCopy = {
   linkedin: string;
   newTab: string;
   privacyHeading: string;
-  /** Draft privacy note from the kit; the site's real data handling is confirmed before launch. */
+  /** The short privacy note; the privacy policy page has the detail. */
   privacy: string;
+  /** Accessible name of the two document links. */
+  linksLabel: string;
+  privacyLink: { label: string; href: string };
+  legalLink: { label: string; href: string };
   copyright: string;
   legal: string;
 };
 
 /**
  * The footer is the same in both personalities: the LinkedIn action and the
- * draft privacy note, then the two legal lines. `legal` is the Reown notice the
+ * short privacy note with its two document links, then the two legal lines. `legal` is the Reown notice the
  * community licence requires and must stay verbatim.
  */
 export function SiteFooter({ copy }: { copy: FooterCopy }) {
@@ -43,6 +47,14 @@ export function SiteFooter({ copy }: { copy: FooterCopy }) {
           <div>
             <h3 className="ftr-heading">{copy.privacyHeading}</h3>
             <p className="ftr-copy">{copy.privacy}</p>
+            <nav className="ftr-docs" aria-label={copy.linksLabel}>
+              <a className="ftr-doc-link" href={copy.privacyLink.href}>
+                {copy.privacyLink.label}
+              </a>
+              <a className="ftr-doc-link" href={copy.legalLink.href}>
+                {copy.legalLink.label}
+              </a>
+            </nav>
           </div>
         </div>
         <p className="ftr-legal">

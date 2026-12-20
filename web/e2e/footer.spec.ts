@@ -11,13 +11,17 @@ const COPY = {
     role: "Backend & Blockchain Engineer",
     privacyHeading: "Privacy",
     privacy:
-      "No analytics or tracking cookies. Connecting a wallet reads its public address and chain and keeps that connection in a functional cookie, which the server reads on every request so a reload restores this view; disconnecting removes the connection and leaves only the name of the wallet you used. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you.",
+      "No analytics and no tracking cookies. Connecting a wallet sets functional cookies that end when you close the browser. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you.",
+    privacyLink: "Privacy policy",
+    legalLink: "Legal notice",
   },
   fr: {
     role: "Ingénieur Backend & Blockchain",
     privacyHeading: "Confidentialité",
     privacy:
-      "Aucun cookie d’analyse ou de suivi. Connecter un wallet lit son adresse publique et sa chaîne et conserve cette connexion dans un cookie fonctionnel, que le serveur lit à chaque requête afin qu’un rechargement restaure cette vue ; la déconnexion efface la connexion et ne garde que le nom du wallet utilisé. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire servent uniquement à vous répondre.",
+      "Aucun outil d’analyse ni cookie de suivi. Connecter un wallet crée des cookies fonctionnels, qui prennent fin à la fermeture du navigateur. Réclamer Proof of Visit inscrit votre adresse on-chain, où elle est publique. Les messages du formulaire de contact servent uniquement à vous répondre.",
+    privacyLink: "Politique de confidentialité",
+    legalLink: "Mentions légales",
   },
 } as const;
 
@@ -46,6 +50,16 @@ for (const locale of ["en", "fr"] as const) {
 
     const box = await linkedin.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    // The note leads to the two documents, each a 44 px target.
+    for (const [name, path] of [
+      [copy.privacyLink, "privacy"],
+      [copy.legalLink, "legal"],
+    ] as const) {
+      const link = footer.getByRole("link", { name });
+      await expect(link).toHaveAttribute("href", `/${locale}/${path}`);
+      expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
 
     const text = (await footer.textContent()) ?? "";
     expect(text).not.toMatch(EMAIL_PATTERN);
