@@ -502,11 +502,6 @@ export function getGitHubConfig(
   return { token, fixtureFile };
 }
 
-/** Validated environment, read once per call. Only use on the server. */
-export function getServerEnv(): ServerEnv {
-  return parseEnv();
-}
-
 /**
  * The public Reown project id, read on its own so a malformed unrelated
  * variable cannot decide whether the wallet boots. Required in production.
