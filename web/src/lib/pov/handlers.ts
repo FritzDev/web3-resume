@@ -1,4 +1,5 @@
 import type { ServerPovChain } from "@/lib/chains/registry";
+import { readJsonBody } from "@/lib/http";
 import {
   type AbuseStore,
   CLAIM_ABUSE_LIMITS,
@@ -54,9 +55,6 @@ export type PovDeps = {
   now: () => number;
 };
 
-/** The largest request body read; real bodies are a few hundred bytes. */
-const MAX_BODY_BYTES = 32 * 1024;
-
 const JSON_HEADERS = { "cache-control": "no-store" } as const;
 
 function respond(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -81,35 +79,6 @@ function badRequest(): Response {
 /** A dependency (RPC, Turnstile, the relayer) failed: the visitor can try again. */
 function upstreamFailure(): Response {
   return failure("error", 502);
-}
-
-/** Reads and parses a JSON body, or `undefined` when it is too large or not JSON. */
-async function readJsonBody(request: Request): Promise<unknown> {
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES || request.body === null) {
-    return undefined;
-  }
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return undefined;
-    }
-    chunks.push(value);
-  }
-
-  const text = new TextDecoder().decode(Buffer.concat(chunks));
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
 
 /** The chain, only if the registry has it *and* a contract deployed on it. */

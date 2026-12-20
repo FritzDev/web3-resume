@@ -25,6 +25,16 @@ export const CLAIM_ABUSE_LIMITS = {
   statusPerIpPerHour: 300,
 } as const;
 
+/**
+ * The contact form's per-IP limit, on the same store. A real visitor sends one
+ * message, maybe a second after a typo; this stops a script from filling the
+ * inbox and from spending the email provider's quota.
+ */
+export const CONTACT_ABUSE_LIMITS = {
+  /** Messages accepted per IP address per hour (the honeypot never counts). */
+  perIpPerHour: 5,
+} as const;
+
 /** The fixed window of the per-IP limits, in seconds. */
 export const IP_WINDOW_SECONDS = 3600;
 

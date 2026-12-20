@@ -5,6 +5,7 @@ import {
   DEFAULT_SITE_URL,
   EnvValidationError,
   envSchema,
+  getContactConfig,
   getRelayerConfig,
   getReownProjectId,
   getSiteUrl,
@@ -494,5 +495,46 @@ describe("getRelayerConfig", () => {
   it("is part of the full environment check too", () => {
     expectRejection({ RELAYER_MIN_BALANCE: INVALID_VALUE }, "RELAYER_MIN_BALANCE");
     expectRejection({ RELAYER_ALERT_WEBHOOK_URL: INVALID_VALUE }, "RELAYER_ALERT_WEBHOOK_URL");
+  });
+});
+
+describe("getContactConfig", () => {
+  const complete = {
+    RESEND_API_KEY: "re_fake_key_for_tests",
+    CONTACT_FROM_EMAIL: "site@example.test",
+    CONTACT_TO_EMAIL: "inbox@example.test",
+  };
+
+  it("reads the three variables", () => {
+    expect(getContactConfig(complete)).toEqual({
+      apiKey: "re_fake_key_for_tests",
+      from: "site@example.test",
+      to: "inbox@example.test",
+    });
+  });
+
+  it("is undefined while any of them is unset or blank", () => {
+    expect(getContactConfig({})).toBeUndefined();
+    for (const name of Object.keys(complete)) {
+      expect(getContactConfig({ ...complete, [name]: undefined })).toBeUndefined();
+      expect(getContactConfig({ ...complete, [name]: "  " })).toBeUndefined();
+    }
+  });
+
+  it("names the variable it refuses and never its value", () => {
+    try {
+      getContactConfig({ ...complete, CONTACT_TO_EMAIL: "not-an-address" });
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      const issues = (error as EnvValidationError).issues;
+      expect(issues.map((issue) => issue.variable)).toEqual(["CONTACT_TO_EMAIL"]);
+      expect(JSON.stringify(issues)).not.toContain("not-an-address");
+      return;
+    }
+    throw new Error("expected the address to be refused");
+  });
+
+  it("is not stopped by a malformed unrelated variable", () => {
+    expect(getContactConfig({ ...complete, SITE_URL: "zzz" })).toBeDefined();
   });
 });

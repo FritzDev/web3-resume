@@ -6,13 +6,14 @@ import { UpstashAbuseStore } from "./upstash";
 
 export {
   CLAIM_ABUSE_LIMITS,
+  CONTACT_ABUSE_LIMITS,
   IP_WINDOW_SECONDS,
   MINT_RECORD_TTL_SECONDS,
   NONCE_TTL_SECONDS,
   PENDING_RETRY_SECONDS,
   PENDING_TTL_SECONDS,
 } from "./config";
-export { claimIpKey, clientIpFrom, nonceIpKey, statusIpKey } from "./ip";
+export { claimIpKey, clientIpFrom, contactIpKey, nonceIpKey, statusIpKey } from "./ip";
 export { MemoryAbuseStore, type MemoryAbuseStoreOptions } from "./memory";
 export type {
   AbuseStore,

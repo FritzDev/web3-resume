@@ -415,6 +415,46 @@ export function getRelayerConfig(
   };
 }
 
+export type ContactConfig = {
+  /** Server only: never log it, never return it. */
+  apiKey: string;
+  from: string;
+  to: string;
+};
+
+/**
+ * The contact form's three variables, read on their own like the relayer's so
+ * a malformed unrelated variable cannot stop a message. `undefined` when any
+ * is unset: the route then answers with its plain error state. The issues
+ * name the variable and what is wrong, never the value (one is a key, and the
+ * destination address is private).
+ */
+export function getContactConfig(
+  source: Record<string, string | undefined> = process.env,
+): ContactConfig | undefined {
+  const issues: EnvIssue[] = [];
+  const read = <K extends "RESEND_API_KEY" | "CONTACT_FROM_EMAIL" | "CONTACT_TO_EMAIL">(
+    name: K,
+  ) => {
+    const parsed = envSchema.shape[name].safeParse(source[name]);
+    if (!parsed.success) {
+      issues.push({ variable: name, reason: parsed.error.issues[0]?.message ?? "is invalid" });
+      return undefined;
+    }
+    return parsed.data;
+  };
+  const apiKey = read("RESEND_API_KEY");
+  const from = read("CONTACT_FROM_EMAIL");
+  const to = read("CONTACT_TO_EMAIL");
+  if (issues.length > 0) {
+    throw new EnvValidationError(issues);
+  }
+  if (apiKey === undefined || from === undefined || to === undefined) {
+    return undefined;
+  }
+  return { apiKey, from, to };
+}
+
 /** Validated environment, read once per call. Only use on the server. */
 export function getServerEnv(): ServerEnv {
   return parseEnv();
