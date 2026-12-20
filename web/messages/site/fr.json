@@ -29,7 +29,8 @@
     }
   },
   "github": {
-    "title": "GitHub"
+    "title": "GitHub",
+    "calendarAlt": "Calendrier des contributions sur 12 mois"
   },
   "proofOfVisit": {
     "title": "Proof of Visit",

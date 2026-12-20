@@ -1,7 +1,6 @@
 /**
  * The shape the GitHub section renders, independent of where it comes from.
- * Milestone M6 fills it from the GitHub API; until then the page feeds it the
- * kit's sample data and marks the summary as such.
+ * `lib/github-data.ts` fills it from the GitHub API on the server.
  */
 
 /** Contribution intensity, from none (`0`) to the busiest day (`4`). */
@@ -17,22 +16,25 @@ export type GitHubRepository = {
   name: string;
   /** GitHub's own description, or `null` when it has none. Never invented. */
   description: string | null;
-  language: string;
+  /** The repository's main language, or `null` when GitHub detects none. */
+  language: string | null;
   stars: number;
   url: string;
-  /** A repository the kit names before it exists; the UI labels it as a placeholder. */
-  placeholderName?: boolean;
+};
+
+/** Everything GitHub provided: shown together or not at all. */
+export type GitHubData = {
+  /** 53 weeks × 7 days, column-major: week `Math.floor(index / 7)`, day `index % 7`. */
+  calendar: readonly GitHubCalendarLevel[];
+  languages: readonly GitHubLanguage[];
+  repositories: readonly GitHubRepository[];
 };
 
 export type GitHubSummary = {
   username: string;
   profileUrl: string;
-  /** 53 weeks × 7 days, column-major: week `Math.floor(index / 7)`, day `index % 7`. */
-  calendar: readonly GitHubCalendarLevel[];
-  languages: readonly GitHubLanguage[];
-  repositories: readonly GitHubRepository[];
-  /** True while every number above is sample data rather than GitHub's. */
-  isSample: boolean;
+  /** `null` when GitHub could not be read: the section keeps the profile link only. */
+  data: GitHubData | null;
 };
 
 export const GITHUB_CALENDAR_WEEKS = 53;

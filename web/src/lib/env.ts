@@ -210,6 +210,8 @@ export const envSchema = z.object({
   /** Playwright only: adds the self-approving mock wallet to the build. */
   E2E_MOCK_WALLET: z.preprocess(unsetIfEmpty, z.literal("1").optional()),
   GITHUB_TOKEN: optionalText,
+  /** Playwright only: a recorded GitHub response read instead of the network. */
+  GITHUB_FIXTURE_FILE: optionalText,
   RESEND_API_KEY: optionalText,
   CONTACT_FROM_EMAIL: optionalEmail,
   CONTACT_TO_EMAIL: optionalEmail,
@@ -458,6 +460,46 @@ export function getContactConfig(
 /** Validated environment, read once per call. Only use on the server. */
 export function getServerEnv(): ServerEnv {
   return parseEnv();
+}
+
+export type GitHubConfig = {
+  /** Read-only token. Server only: never log it, never return it. */
+  token: string | undefined;
+  /** Playwright only: a recorded GraphQL response used instead of calling GitHub. */
+  fixtureFile: string | undefined;
+};
+
+/**
+ * The GitHub section's two variables, read on their own like the relayer's so a
+ * malformed unrelated variable cannot take the page down. A missing token is
+ * not an error: the section hides its numbers. The fixture file replaces the
+ * network, so a Vercel production deployment refuses it loudly rather than
+ * serve recorded data as the live account.
+ */
+export function getGitHubConfig(
+  source: Record<string, string | undefined> = process.env,
+): GitHubConfig {
+  const issues: EnvIssue[] = [];
+  const read = (name: "GITHUB_TOKEN" | "GITHUB_FIXTURE_FILE") => {
+    const parsed = envSchema.shape[name].safeParse(source[name]);
+    if (!parsed.success) {
+      issues.push({ variable: name, reason: parsed.error.issues[0]?.message ?? "is invalid" });
+      return undefined;
+    }
+    return parsed.data;
+  };
+  const token = read("GITHUB_TOKEN");
+  const fixtureFile = read("GITHUB_FIXTURE_FILE");
+  if (fixtureFile !== undefined && source.VERCEL_ENV === "production") {
+    issues.push({
+      variable: "GITHUB_FIXTURE_FILE",
+      reason: "must stay unset on a production deployment",
+    });
+  }
+  if (issues.length > 0) {
+    throw new EnvValidationError(issues);
+  }
+  return { token, fixtureFile };
 }
 
 /**

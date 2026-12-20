@@ -76,6 +76,10 @@ export default defineConfig({
       // addresses, and the tests answer the chains' RPC calls and the claim API themselves.
       NEXT_PUBLIC_POV_CHAIN_IDS: "88888,8453",
       POV_DEPLOYMENTS_DIR: fileURLToPath(new URL("./e2e/fixtures/deployments", import.meta.url)),
+      // The GitHub section reads this recorded response instead of calling GitHub.
+      GITHUB_FIXTURE_FILE: fileURLToPath(
+        new URL("./src/lib/github-fixtures/normal.json", import.meta.url),
+      ),
       // A public site key (fake): the tests replace Cloudflare's script with a stub.
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: "e2e-public-site-key",
     },
