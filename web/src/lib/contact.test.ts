@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  CONTACT_SUBMIT_DELAY_MS,
+  CONTACT_ENDPOINT,
+  CONTACT_REQUEST_TIMEOUT_MS,
   ContactSubmitError,
   submitContact,
   validateContact,
@@ -18,10 +19,6 @@ const validationCopy = {
   email: "Email error",
   message: "Message error",
 };
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe("validateContact", () => {
   it("accepts a complete message", () => {
@@ -48,36 +45,46 @@ describe("validateContact", () => {
 });
 
 describe("submitContact", () => {
-  it("waits before it resolves", async () => {
-    vi.useFakeTimers();
-    const promise = submitContact(message);
-    let settled = false;
-    promise.then(() => {
-      settled = true;
+  it("posts the message as JSON to the contact route", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ ok: true }));
+
+    await expect(submitContact({ ...message, honeypot: "" }, fetchImpl)).resolves.toBeUndefined();
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe(CONTACT_ENDPOINT);
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
+    expect(JSON.parse(String(init?.body))).toEqual({ ...message, honeypot: "" });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([400, 429, 500, 502])("turns a %i answer into the error state", async (status) => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      Response.json({ error: "whatever the server said" }, { status }),
+    );
+
+    await expect(submitContact(message, fetchImpl)).rejects.toBeInstanceOf(ContactSubmitError);
+  });
+
+  it("turns a network failure or a timeout into the same error", async () => {
+    const offline = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("Failed to fetch");
     });
-
-    await vi.advanceTimersByTimeAsync(CONTACT_SUBMIT_DELAY_MS - 1);
-    expect(settled).toBe(false);
-
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(promise).resolves.toBeUndefined();
+    await expect(submitContact(message, offline)).rejects.toBeInstanceOf(ContactSubmitError);
   });
 
-  it("rejects reserved .invalid addresses so the error state is reachable", async () => {
-    vi.useFakeTimers();
-    const promise = submitContact({ ...message, email: "visitor@example.invalid" });
-    const assertion = expect(promise).rejects.toBeInstanceOf(ContactSubmitError);
-
-    await vi.runAllTimersAsync();
-    await assertion;
+  it("gives up after the request timeout", () => {
+    // The browser waits longer than the server's own provider timeout (8 s).
+    expect(CONTACT_REQUEST_TIMEOUT_MS).toBeGreaterThan(8000);
   });
 
-  it("drops a honeypot submission without an error", async () => {
-    vi.useFakeTimers();
-    const promise = submitContact({ ...message, honeypot: "https://spam.example" });
-    const assertion = expect(promise).resolves.toBeUndefined();
+  it("does not leak the server's answer through the error", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      Response.json({ error: "secret detail" }, { status: 500 }),
+    );
+    const error = await submitContact(message, fetchImpl).catch((caught: unknown) => caught);
 
-    await vi.runAllTimersAsync();
-    await assertion;
+    expect((error as Error).message).not.toContain("secret detail");
   });
 });

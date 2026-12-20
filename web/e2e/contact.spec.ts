@@ -10,6 +10,29 @@ async function setMode(page: Page, mode: "default" | "terminal") {
   }, mode);
 }
 
+type ContactRequest = { name: string; email: string; reason: string; message: string };
+
+/**
+ * Stands in for `POST /api/contact`, so the tests never reach the email
+ * provider. It records what the browser sent, waits a moment so the `sending`
+ * state can be observed, and refuses an address ending in `.invalid` the way
+ * the server answers a provider failure.
+ */
+async function mockContactApi(page: Page) {
+  const requests: ContactRequest[] = [];
+  await page.route("**/api/contact", async (route) => {
+    const body = route.request().postDataJSON() as ContactRequest;
+    requests.push(body);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    if (body.email.endsWith(".invalid")) {
+      await route.fulfill({ status: 502, json: { error: "error" } });
+      return;
+    }
+    await route.fulfill({ status: 200, json: { ok: true } });
+  });
+  return requests;
+}
+
 function contact(page: Page) {
   return page.locator("section#contact");
 }
@@ -132,6 +155,7 @@ test("shows the copy's validation messages before sending anything", async ({ pa
 });
 
 test("goes from sending to success and starts another message", async ({ page }) => {
+  const requests = await mockContactApi(page);
   await page.goto("/en");
   await waitForHydration(page);
   await fillForm(page);
@@ -164,6 +188,15 @@ test("goes from sending to success and starts another message", async ({ page })
   await expect(panel).toContainText("Thanks! I’ll get back to you soon.");
   await expect(section.getByRole("button", { name: "Send message" })).toHaveCount(0);
   await expect(panel).toBeFocused();
+  expect(requests).toEqual([
+    {
+      name: "Ada Visitor",
+      email: "ada@example.test",
+      reason: "freelance",
+      message: "I would like to talk about the role.",
+      honeypot: "",
+    },
+  ]);
 
   await panel.getByRole("button", { name: "Send another message" }).click();
 
@@ -176,6 +209,7 @@ test("goes from sending to success and starts another message", async ({ page })
 });
 
 test("keeps the form and its values when delivery fails, then recovers", async ({ page }) => {
+  await mockContactApi(page);
   await page.goto("/en");
   await waitForHydration(page);
   await fillForm(page, "ada@example.invalid");
@@ -317,6 +351,7 @@ test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
   test("shows the form in its final state without animating", async ({ page }) => {
+    await mockContactApi(page);
     await page.goto("/en");
     await waitForHydration(page);
 

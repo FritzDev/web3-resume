@@ -43,6 +43,11 @@ export function nonceIpKey(ip: string | null): string {
   return `nonce-ip:${ip === null ? "unknown" : ipBucket(ip)}`;
 }
 
+/** Quota identifier for the contact messages of one network, bucketed like `claimIpKey`. */
+export function contactIpKey(ip: string | null): string {
+  return `contact-ip:${ip === null ? "unknown" : ipBucket(ip)}`;
+}
+
 /** The rate-limit bucket of one address: IPv4 per address, IPv6 per /64. */
 function ipBucket(ip: string): string {
   if (isIpv4(ip)) {

@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ContactReason } from "@/content/schema";
 import {
+  CONTACT_LIMITS,
   type ContactMessage,
   type ContactValidation,
   submitContact,
@@ -56,7 +57,7 @@ export type ContactCopy = {
 
 export type ContactProps = {
   copy: ContactCopy;
-  /** Swap point for delivery; defaults to the stand-in in `@/lib/contact`. */
+  /** Swap point for delivery; defaults to the `POST /api/contact` call in `@/lib/contact`. */
   submit?: (values: ContactMessage) => Promise<void>;
 };
 
@@ -251,6 +252,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                       id={ids.name}
                       name="name"
                       autoComplete="name"
+                      maxLength={CONTACT_LIMITS.nameMax}
                       placeholder={copy.placeholders.name}
                       required
                       disabled={sending}
@@ -274,6 +276,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                       name="email"
                       type="email"
                       autoComplete="email"
+                      maxLength={CONTACT_LIMITS.emailMax}
                       placeholder={copy.placeholders.email}
                       required
                       disabled={sending}
@@ -321,6 +324,7 @@ export function Contact({ copy, submit = submitContact }: ContactProps) {
                     className="input"
                     id={ids.message}
                     name="message"
+                    maxLength={CONTACT_LIMITS.messageMax}
                     placeholder={copy.placeholders.message}
                     required
                     disabled={sending}

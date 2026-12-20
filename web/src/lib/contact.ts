@@ -1,5 +1,26 @@
 import type { ContactReason } from "@/content/schema";
 
+/**
+ * The limits the form and the server share. The browser only mirrors them
+ * (`maxLength`); `POST /api/contact` enforces them.
+ */
+export const CONTACT_LIMITS = {
+  nameMax: 100,
+  /** The longest address SMTP allows (RFC 5321). */
+  emailMax: 254,
+  messageMax: 5000,
+} as const;
+
+/** The reasons the server accepts, in the order the form lists them. */
+export const CONTACT_REASONS = [
+  "job",
+  "freelance",
+  "other",
+] as const satisfies readonly ContactReason[];
+
+/** The route `submitContact` posts to. */
+export const CONTACT_ENDPOINT = "/api/contact";
+
 /** What the form sends, independent of how it is delivered. */
 export type ContactMessage = {
   name: string;
@@ -14,7 +35,7 @@ export type ContactField = "name" | "email" | "message";
 
 export type ContactValidation = Partial<Record<ContactField, string>>;
 
-/** A message the stub cannot deliver; the form turns it into the error state. */
+/** A message the server did not accept or could not deliver; the form turns it into the error state. */
 export class ContactSubmitError extends Error {
   constructor(message = "The contact message could not be delivered") {
     super(message);
@@ -22,15 +43,8 @@ export class ContactSubmitError extends Error {
   }
 }
 
-/** How long the stand-in takes, so `sending` is visible in the UI and in tests. */
-export const CONTACT_SUBMIT_DELAY_MS = 700;
-
-/**
- * Reserved TLD that can never receive mail (RFC 2606). Until milestone M6 adds
- * delivery, the stub rejects it so the error state is reachable in tests and
- * for anyone who types an undeliverable address.
- */
-export const UNDELIVERABLE_SUFFIX = ".invalid";
+/** How long the browser waits for the route: past the server's own provider timeout. */
+export const CONTACT_REQUEST_TIMEOUT_MS = 20_000;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -60,18 +74,28 @@ export function validateContact(
 }
 
 /**
- * The submit function milestone M6 replaces with real delivery. It waits a
- * moment so the form's `sending` state is visible, drops honeypot submissions
- * as if they had succeeded, and rejects reserved `.invalid` addresses.
+ * Posts the message to `POST /api/contact`. Every refusal (invalid, rate
+ * limited, provider down, no network) ends in the same `ContactSubmitError`:
+ * the form shows one error state and the browser learns nothing about which
+ * server check said no. The honeypot is sent along, so the server decides.
  */
-export async function submitContact(values: ContactMessage): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, CONTACT_SUBMIT_DELAY_MS));
-
-  if ((values.honeypot ?? "").trim() !== "") {
-    return;
+export async function submitContact(
+  values: ContactMessage,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetchImpl(CONTACT_ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(values),
+      signal: AbortSignal.timeout(CONTACT_REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    throw new ContactSubmitError();
   }
 
-  if (values.email.trim().toLowerCase().endsWith(UNDELIVERABLE_SUFFIX)) {
+  if (!response.ok) {
     throw new ContactSubmitError();
   }
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ContactMessage } from "@/lib/contact";
+import { CONTACT_LIMITS, type ContactMessage } from "@/lib/contact";
 import { Contact, type ContactCopy } from "./contact";
 
 const copy: ContactCopy = {
@@ -109,6 +109,20 @@ describe("Contact", () => {
     // Every control a person can reach is a real one.
     expect(container.querySelectorAll("form input, form textarea, form button")).not.toHaveLength(
       0,
+    );
+  });
+
+  it("mirrors the server's length limits on the fields", () => {
+    renderContact();
+
+    expect(screen.getByLabelText(copy.labels.name).getAttribute("maxlength")).toBe(
+      String(CONTACT_LIMITS.nameMax),
+    );
+    expect(screen.getByLabelText(copy.labels.email).getAttribute("maxlength")).toBe(
+      String(CONTACT_LIMITS.emailMax),
+    );
+    expect(screen.getByLabelText(copy.labels.message).getAttribute("maxlength")).toBe(
+      String(CONTACT_LIMITS.messageMax),
     );
   });
 
