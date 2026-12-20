@@ -58,6 +58,14 @@ describe("composeContactMail", () => {
     expect(mail.text).toContain("one\ntwo\nthree\txyzw");
   });
 
+  it("keeps zero-width joiners: emoji sequences and Persian text survive", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const persian = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
+    const mail = composeContactMail({ ...body, message: `${family} ${persian}` });
+
+    expect(mail.text).toContain(`${family} ${persian}`);
+  });
+
   it("sends markup as inert text: there is no HTML part to run it in", () => {
     const mail = composeContactMail({ ...body, message: '<img src=x onerror="alert(1)">' });
 

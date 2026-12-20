@@ -6,6 +6,7 @@ import {
   submitContact,
   validateContact,
 } from "./contact";
+import { contactBodySchema } from "./contact-server/schema";
 
 const message = {
   name: "Sentinel visitor",
@@ -41,6 +42,23 @@ describe("validateContact", () => {
       email: "Email error",
     });
     expect(validateContact({ ...message, email: " a@b.co " }, validationCopy)).toEqual({});
+  });
+});
+
+describe("the email rule", () => {
+  it("is the one the server schema applies", () => {
+    const accepted = ["jos\u00e9@exemple.fr", "x@caf\u00e9.fr", "a@b.c", "ada+job@example.test"];
+    const refused = ["a@b", "a@.com", "a@b..c", "a b@c.de", "a@b.c>", "a@b.c,d@e.fr"];
+    for (const email of accepted) {
+      expect(validateContact({ ...message, email }, validationCopy)).toEqual({});
+      expect(contactBodySchema.safeParse({ ...message, reason: "job", email }).success).toBe(true);
+    }
+    for (const email of refused) {
+      expect(validateContact({ ...message, email }, validationCopy)).toEqual({
+        email: validationCopy.email,
+      });
+      expect(contactBodySchema.safeParse({ ...message, reason: "job", email }).success).toBe(false);
+    }
   });
 });
 

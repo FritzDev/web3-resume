@@ -23,11 +23,19 @@ function oneLine(value: string): string {
   return value.replace(UNSAFE_CHARACTERS, " ").replace(/\s+/g, " ").trim();
 }
 
-/** The free-text body: line breaks and tabs kept, every other control or format character dropped. */
+/**
+ * What the body drops: control characters, the Unicode line separators, the
+ * bidi embedding, override and isolate characters, and the invisible spaces
+ * (zero-width space, word joiner, BOM). Zero-width joiners and non-joiners stay:
+ * they build emoji sequences and spell Persian and Indic text.
+ */
+const UNSAFE_BODY_CHARACTERS = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069\u200B\u2060\uFEFF]/gu;
+
+/** The free-text body: line breaks and tabs kept, controls and bidi overrides dropped. */
 function bodyText(value: string): string {
   return value
     .replace(/\r\n?/g, "\n")
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (character) =>
+    .replace(UNSAFE_BODY_CHARACTERS, (character) =>
       character === "\n" || character === "\t" ? character : "",
     );
 }

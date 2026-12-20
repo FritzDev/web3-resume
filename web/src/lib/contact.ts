@@ -46,7 +46,14 @@ export class ContactSubmitError extends Error {
 /** How long the browser waits for the route: past the server's own provider timeout. */
 export const CONTACT_REQUEST_TIMEOUT_MS = 20_000;
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * The one rule for an email address, used by the form and by the server's
+ * schema so the two can never disagree. Unicode letters are allowed (accented
+ * local parts, internationalised domains); it needs one `@`, no whitespace, no
+ * characters that could break out of an address field, and a domain of at least
+ * two non-empty labels. Whether the mailbox exists is the provider's business.
+ */
+export const EMAIL_PATTERN = /^[^\s@<>",;]+@[^\s@<>",;.]+(?:\.[^\s@<>",;.]+)+$/u;
 
 /** Client-side checks, with the messages the form shows under each field. */
 export function validateContact(

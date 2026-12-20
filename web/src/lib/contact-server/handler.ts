@@ -52,9 +52,9 @@ function fail(status: number, body: ContactErrorBody, headers?: Record<string, s
 }
 
 /** What a log line may say about a failure: its class, never its message. */
-function logFailure(error: unknown): void {
+function logFailure(stage: "delivery" | "route", error: unknown): void {
   const name = error instanceof Error ? error.name : "UnknownError";
-  console.error(`[contact] delivery failed: ${name}`);
+  console.error(`[contact] ${stage} failed: ${name}`);
 }
 
 /** A filled honeypot, whatever else the body holds. */
@@ -106,13 +106,13 @@ export async function handleContact(
     try {
       await deps.mailer(composeContactMail(parsed.data));
     } catch (error) {
-      logFailure(error);
+      logFailure("delivery", error);
       return fail(502, { error: "error" });
     }
 
     return respond(200, { ok: true });
   } catch (error) {
-    logFailure(error);
+    logFailure("route", error);
     return fail(500, { error: "error" });
   }
 }

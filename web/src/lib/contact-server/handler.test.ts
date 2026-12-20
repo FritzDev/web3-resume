@@ -296,6 +296,22 @@ describe("handleContact: the email provider", () => {
     }
   });
 
+  it("accepts the addresses the form accepts, accented ones included", async () => {
+    for (const email of ["jos\u00e9@exemple.fr", "x@caf\u00e9.fr", "ada+job@example.test"]) {
+      expect((await send({ ...valid, email })).response.status).toBe(200);
+    }
+    expect(harness.sent.map((mail) => mail.replyTo)).toContain("jos\u00e9@exemple.fr");
+  });
+
+  it("logs a failure outside the provider as a route failure", async () => {
+    const response = await handleContact(post(valid), () => {
+      throw new Error("bad config");
+    });
+
+    expect(response.status).toBe(500);
+    expect(console.error).toHaveBeenCalledWith("[contact] route failed: Error");
+  });
+
   it("answers a bare error when the dependencies cannot be built", async () => {
     const response = await handleContact(post(valid), () => {
       throw new Error("RESEND_API_KEY=re_secret_key is malformed");
