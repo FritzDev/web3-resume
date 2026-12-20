@@ -206,7 +206,9 @@ for (const locale of ["en", "fr"] as const) {
             expect(ratio, `${selector} in ${mode}`).toBeGreaterThanOrEqual(4.5);
           }
 
-          for (const link of await page.locator(".doc-link-block, .ftr-doc-link").all()) {
+          for (const link of await page
+            .locator(".doc-link-block, .ftr-doc-link, .doc-field-value > a")
+            .all()) {
             expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
           }
         }
@@ -380,4 +382,46 @@ test("the cookie claims of the privacy policy match the cookies a wallet connect
   const text = (await page.locator(".doc").textContent()) ?? "";
   expect(text).toContain("wagmi.store");
   expect(text).toContain("a marker that you disconnected");
+});
+
+test("the privacy summary names the cookie that carries the address", async ({ page }) => {
+  await page.goto("/en/privacy");
+  const en = (await page.locator("#doc-summary ~ ul").first().textContent()) ?? "";
+  expect(en).not.toMatch(/leaves your browser for the server only if/i);
+  expect(en).toContain("goes to the server with each request");
+  expect(en).toContain("Reown and Coinbase");
+
+  await page.goto("/fr/privacy");
+  const fr = (await page.locator("#doc-summary ~ ul").first().textContent()) ?? "";
+  expect(fr).not.toMatch(/que si vous réclamez Proof of Visit, et elle/i);
+  expect(fr).toContain("part vers le serveur à chaque requête");
+  expect(fr).toContain("Reown et Coinbase");
+});
+
+test("a plain visit contacts only the third parties the privacy policy names", async ({ page }) => {
+  // The wallet library starts on every page, so its providers see every visitor.
+  // The policy names them; a new third party on a plain visit must be named there first.
+  const hosts = new Set<string>();
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith("http") && url.hostname !== "127.0.0.1") {
+      hosts.add(url.hostname);
+    }
+  });
+
+  await page.goto("/en");
+  await waitForHydration(page);
+  await page.waitForFunction(() => window.__povE2E !== undefined, null, { timeout: 15_000 });
+  await page.waitForTimeout(3000);
+
+  const unnamed = [...hosts].filter(
+    (host) =>
+      !/(^|\.)(web3modal\.org|walletconnect\.(org|com)|reown\.com|coinbase\.com)$/.test(host),
+  );
+  expect(unnamed, "a host the policy does not name").toEqual([]);
+
+  await page.goto("/en/privacy");
+  const text = (await page.locator(".doc").textContent()) ?? "";
+  expect(text).toContain("api.web3modal.org");
+  expect(text).toContain("cca-lite.coinbase.com");
 });

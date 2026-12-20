@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RELAYER_MIN_BALANCE,
   DEFAULT_SITE_URL,
@@ -12,6 +12,7 @@ import {
   getReownProjectId,
   getSiteUrl,
   getTurnstileSecret,
+  legalEnvSchema,
   parseE2EMockWalletFlag,
   parseEnv,
   parsePovStatesPageFlag,
@@ -76,23 +77,57 @@ describe("parseEnv", () => {
     ).toEqual({ businessId: "12345678900012", vatId: "FR12345678901" });
   });
 
-  it("refuses a malformed legal identifier and names every bad one", () => {
-    const error = (() => {
-      try {
-        getLegalIdentifiers({ LEGAL_BUSINESS_ID: "12345", LEGAL_VAT_ID: "!!" });
-      } catch (caught) {
-        return caught as EnvValidationError;
-      }
-      throw new Error("expected a rejection");
-    })();
+  it("leaves out a malformed legal identifier, logs its name and never its value", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(
+        getLegalIdentifiers({ LEGAL_BUSINESS_ID: "98765", LEGAL_VAT_ID: "FR987-secret" }),
+      ).toEqual({ businessId: undefined, vatId: undefined });
+      const logged = warn.mock.calls.map((call) => String(call[0])).join("\n");
+      expect(logged).toContain("LEGAL_BUSINESS_ID");
+      expect(logged).toContain("LEGAL_VAT_ID");
+      expect(logged).not.toContain("98765");
+      expect(logged).not.toContain("FR987");
+      expect(logged).not.toContain("secret");
 
-    expect(error).toBeInstanceOf(EnvValidationError);
-    expect(error.issues.map((issue) => issue.variable)).toEqual([
-      "LEGAL_BUSINESS_ID",
-      "LEGAL_VAT_ID",
-    ]);
+      // One bad row does not take the other with it.
+      expect(
+        getLegalIdentifiers({ LEGAL_BUSINESS_ID: "12345", LEGAL_VAT_ID: "FR12345678901" }),
+      ).toEqual({ businessId: undefined, vatId: "FR12345678901" });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it.each([
+    ["123-456-789-00012", "12345678900012"],
+    ["123.456.789.00012", "12345678900012"],
+  ])("accepts the SIRET written as %s", (written, canonical) => {
+    expect(getLegalIdentifiers({ LEGAL_BUSINESS_ID: written }).businessId).toBe(canonical);
+  });
+
+  it.each([
+    ["FR-12345678901", "FR12345678901"],
+    ["fr 1a 123 456 789", "FR1A123456789"],
+  ])("accepts the VAT number written as %s", (written, canonical) => {
+    expect(getLegalIdentifiers({ LEGAL_VAT_ID: written }).vatId).toBe(canonical);
+  });
+
+  it.each(["FR123", "DE123456789", "FR1234567890", "FR123456789012"])(
+    "rejects the VAT number %s",
+    (written) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        expect(getLegalIdentifiers({ LEGAL_VAT_ID: written }).vatId).toBeUndefined();
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+
+  it("does not let a malformed legal identifier fail parseEnv", () => {
     expect(() =>
-      getLegalIdentifiers({ LEGAL_VAT_ID: "FR12345678901", CONTACT_TO_EMAIL: "zzz" }),
+      parseEnv({ LEGAL_VAT_ID: "FR123", LEGAL_BUSINESS_ID: "!!" }, "development"),
     ).not.toThrow();
   });
 
@@ -448,7 +483,10 @@ describe("parseEnv", () => {
       .map((line) => /^([A-Z0-9_]+)=/.exec(line)?.[1])
       .filter((name): name is string => name !== undefined);
 
-    const schemaNames = new Set(Object.keys(envSchema.shape));
+    const schemaNames = new Set([
+      ...Object.keys(envSchema.shape),
+      ...Object.keys(legalEnvSchema.shape),
+    ]);
     const missing = names.filter(
       (name) => !schemaNames.has(name) && !/^RPC_URL_[0-9]+$/.test(name),
     );

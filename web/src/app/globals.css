@@ -2131,6 +2131,13 @@ textarea.input {
   line-height: var(--lh-body);
 }
 
+/* A link alone in its field is a standalone target: keep it 44 px high. */
+.doc-field-value > .doc-link {
+  display: inline-flex;
+  min-height: var(--tap);
+  align-items: center;
+}
+
 @container site (max-width: 760px) {
   .doc {
     padding-bottom: var(--space-8);

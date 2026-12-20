@@ -117,7 +117,8 @@
         "items": [
           "No analytics, no advertising and no tracking cookies.",
           "Nothing is sold, and nothing is shared for marketing.",
-          "Your wallet address leaves your browser for the server only if you claim Proof of Visit, and it is public on the blockchain once minted.",
+          "Once you connect a wallet, its address goes to the server with each request, in a cookie, to show the terminal view; the server does not store it. It is kept briefly and written on the blockchain only if you claim Proof of Visit, and then it is public.",
+          "Loading any page, with or without a wallet, contacts Reown and Coinbase, the providers of the wallet library, which then see your IP address and browser details.",
           "Messages from the contact form are sent by email and are not stored by the site."
         ]
       },
@@ -142,8 +143,8 @@
         "items": [
           "Connecting a wallet reads its public address and its chain in your browser. Your wallet’s private keys never leave the wallet.",
           "Connecting sets functional cookies. The main one, wagmi.store, holds the connection (wallet, address and chain), so a reload restores the terminal view. Your browser sends it with each request and the server reads it to render that view; the site does not store or log it. Disconnecting removes it, but two small cookies stay: the name of the wallet you used and a marker that you disconnected, so the next load does not reconnect on its own. All of them end when you close the browser.",
-          "A mobile or QR wallet connects through Reown (WalletConnect), which relays the encrypted session under its own privacy policy. The wallet window also contacts Reown’s servers, for example to list wallets; they can set their own cookies, on their own domain, under that policy. The site turns off Reown’s analytics, email and social login.",
-          "When you press Claim, the site asks for a single-use number, then sends your address, the chain and your signature to its server. The server keeps that address and chain in a short-lived store (Upstash Redis) for at most one hour, to stop duplicate claims, while a relayer sends the transaction and pays the gas.",
+          "A mobile or QR wallet connects through Reown (WalletConnect), which relays the encrypted session under its own privacy policy. The wallet library is loaded on every page, so Reown’s servers (api.web3modal.org) and Coinbase’s (cca-lite.coinbase.com, from the Coinbase wallet code the library bundles) are contacted when a page loads, before you press Connect. They receive your IP address and browser details, and can set their own cookies on their own domains, under their own policies. The site turns off Reown’s analytics, email and social login.",
+          "When you press Claim, the site asks for a single-use number, then sends your address, the chain and your signature to its server. The server keeps that address and chain in a short-lived store (Upstash Redis) for about an hour (a little longer if a stuck transaction has to be sent again), to stop duplicate claims, while a relayer sends the transaction and pays the gas.",
           "Once minted, your address and the token are recorded on the public blockchain you chose. Anyone can read them and nobody, including me, can erase them. Do not claim if you do not want your address linked to this visit."
         ]
       },
@@ -198,7 +199,7 @@
     "title": "Legal notice",
     "command": "cat ~/legal-notice.md",
     "updated": "20 December 2026",
-    "lede": "Information required by article 6 of the French law for confidence in the digital economy (LCEN) for a site published by an individual.",
+    "lede": "Information about the publisher and the host of this site, under article 6 of the French law for confidence in the digital economy (LCEN).",
     "sections": [
       {
         "id": "publisher",
