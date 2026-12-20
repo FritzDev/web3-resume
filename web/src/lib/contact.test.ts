@@ -48,7 +48,18 @@ describe("validateContact", () => {
 describe("the email rule", () => {
   it("is the one the server schema applies", () => {
     const accepted = ["jos\u00e9@exemple.fr", "x@caf\u00e9.fr", "a@b.c", "ada+job@example.test"];
-    const refused = ["a@b", "a@.com", "a@b..c", "a b@c.de", "a@b.c>", "a@b.c,d@e.fr"];
+    const refused = [
+      "a@b",
+      "a@.com",
+      "a@b..c",
+      "a b@c.de",
+      "a@b.c>",
+      "a@b.c,d@e.fr",
+      "a\u202E@x.fr",
+      "\u0000a@x.fr",
+      "a\u200B@x.fr",
+      "a@x.fr\u0007",
+    ];
     for (const email of accepted) {
       expect(validateContact({ ...message, email }, validationCopy)).toEqual({});
       expect(contactBodySchema.safeParse({ ...message, reason: "job", email }).success).toBe(true);
