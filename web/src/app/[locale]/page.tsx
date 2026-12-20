@@ -7,7 +7,7 @@ import { Expertise, type ExpertiseCopy } from "@/components/expertise";
 import { type GitHubCopy, GitHubSection } from "@/components/github-section";
 import { Hero, type HeroCopy } from "@/components/hero";
 import { ProofOfVisitSection } from "@/components/proof-of-visit-section";
-import { type FooterCopy, SiteFooter } from "@/components/site-footer";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
 import type { ResumeContent } from "@/content/schema";
@@ -15,6 +15,7 @@ import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
 import { getPovChainSetup } from "@/lib/chains/registry";
 import { getSiteUrl } from "@/lib/env";
+import { buildFooterCopy } from "@/lib/footer";
 import { getGitHubSummary } from "@/lib/github-live";
 import { buildHomeMetadata } from "@/lib/seo";
 
@@ -190,17 +191,7 @@ export default async function HomePage() {
     },
   };
 
-  const footer: FooterCopy = {
-    name: site("name"),
-    role: ui("title"),
-    location: site("location"),
-    linkedin: hero("linkedin"),
-    newTab: ui("newTab"),
-    privacyHeading: ui("privH"),
-    privacy: ui("priv"),
-    copyright: site("copyright"),
-    legal: site("legal"),
-  };
+  const footer = buildFooterCopy(isLocale(locale) ? locale : routing.defaultLocale);
 
   return (
     <>

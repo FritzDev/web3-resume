@@ -50,6 +50,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   }
 
   const { site: siteMessages, ui: uiMessages, bootLines } = getMessagesForLocale(locale);
+  // The privacy policy and the legal notice render on the server only: keep their
+  // copy out of the payload every page ships to the browser.
+  const { privacy: _privacy, legalNotice: _legalNotice, ...clientSiteMessages } = siteMessages;
   // Only wagmi's own state reaches the client component: the raw header can hold
   // HttpOnly cookies, and everything passed to a client component is serialized.
   const wagmiCookie = wagmiCookieFrom((await headers()).get("cookie"));
@@ -80,7 +83,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
             <NextIntlClientProvider
               locale={locale}
               messages={{
-                site: siteMessages,
+                site: clientSiteMessages,
                 ui: uiMessages,
                 bootLines,
               }}

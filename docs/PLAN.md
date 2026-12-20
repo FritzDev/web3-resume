@@ -137,6 +137,8 @@ Account: [FritzDev](https://github.com/FritzDev). On 4 December 2026 the profile
 - Server-side validation, honeypot field, rate limit.
 - Privacy note covering form data, wallet addresses and IP-based rate limiting.
 - Check whether a French legal notice is required, especially if the site promotes freelance work.
+- The privacy policy and the legal notice name the contact form as the only way to reach the publisher and to use GDPR rights, and say its messages are sent by email and not stored. Keep it delivering (`POST /api/contact`) and storing nothing, or change both pages in the same commit.
+- Both pages state what a plain visit sends to third parties (the wallet library contacts Reown and Coinbase on every page) and how long the claim record is kept. Change the copy in the same commit as any change to either behaviour.
 
 ## 9. Steps
 

@@ -144,6 +144,40 @@ const optionalDailyCap = z.preprocess(
     .optional(),
 );
 
+/**
+ * A French SIRET is 14 digits, usually written in groups; spaces, dots and
+ * hyphens are dropped so the page shows one canonical form.
+ */
+const optionalBusinessId = z.preprocess(
+  (value) => (typeof value === "string" ? unsetIfEmpty(value.replace(/[\s.-]/g, "")) : value),
+  z
+    .string()
+    .regex(/^[0-9]{14}$/, "must be a 14-digit SIRET number")
+    .optional(),
+);
+/**
+ * A French intra-community VAT number: `FR`, a two-character key, then the
+ * nine-digit SIREN. Spaces, dots and hyphens are dropped.
+ */
+const optionalVatId = z.preprocess(
+  (value) =>
+    typeof value === "string" ? unsetIfEmpty(value.replace(/[\s.-]/g, "").toUpperCase()) : value,
+  z
+    .string()
+    .regex(/^FR[A-Z0-9]{2}[0-9]{9}$/, "must look like FR12345678901")
+    .optional(),
+);
+
+/**
+ * The legal notice's registration numbers. Kept out of `envSchema` on purpose:
+ * `parseEnv` validates every key of that schema and throws for the whole app,
+ * and a mistyped public number must never break the claim routes or the build.
+ */
+export const legalEnvSchema = z.object({
+  LEGAL_BUSINESS_ID: optionalBusinessId,
+  LEGAL_VAT_ID: optionalVatId,
+});
+
 const optionalEmail = z.preprocess(unsetIfEmpty, z.email().optional());
 const optionalAddress = z.preprocess(
   unsetIfEmpty,
@@ -531,6 +565,37 @@ export function getReownProjectId(
     ]);
   }
   return parsed.data;
+}
+
+export type LegalIdentifiers = {
+  /** SIRET, 14 digits, or undefined while the owner has not set it. */
+  businessId: string | undefined;
+  /** Intra-community VAT number, or undefined while the owner has not set it. */
+  vatId: string | undefined;
+};
+
+/**
+ * The registration numbers the legal notice prints, read apart from `parseEnv`.
+ * Both are public by nature (a SIRET is searchable in the national register).
+ * A malformed value is never printed and never throws: its row is left out and
+ * the variable's name (never its value) is logged, so a typo costs one row, not
+ * the page.
+ */
+export function getLegalIdentifiers(
+  source: Record<string, string | undefined> = process.env,
+): LegalIdentifiers {
+  const read = (variable: "LEGAL_BUSINESS_ID" | "LEGAL_VAT_ID"): string | undefined => {
+    const parsed = legalEnvSchema.shape[variable].safeParse(source[variable]);
+    if (parsed.success) {
+      return parsed.data;
+    }
+    console.warn(
+      `[legal] ${variable} ${parsed.error.issues[0]?.message ?? "is invalid"}; its row is left out of the legal notice.`,
+    );
+    return undefined;
+  };
+
+  return { businessId: read("LEGAL_BUSINESS_ID"), vatId: read("LEGAL_VAT_ID") };
 }
 
 /** Local fallback so a dev build has absolute URLs before SITE_URL is set. */

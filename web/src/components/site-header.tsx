@@ -20,13 +20,19 @@ const MENU_BREAKPOINT = 1240;
 
 type SiteHeaderProps = {
   nav: NavItem[];
+  /**
+   * Where the section anchors live when the header is not on the home page, e.g.
+   * `/en` on the privacy policy: the links then lead back to the resume. Empty
+   * on the home page, where `#experience` scrolls in place.
+   */
+  homePath?: string;
 };
 
 /**
  * Sticky header: section links, EN/FR toggle, connect slot and the phone sheet.
  * The terminal personality comes from `data-mode` alone (CSS), never from React state.
  */
-export function SiteHeader({ nav }: SiteHeaderProps) {
+export function SiteHeader({ nav, homePath = "" }: SiteHeaderProps) {
   const t = useTranslations("ui");
   const site = useTranslations("site");
   const header = useTranslations("site.header");
@@ -156,7 +162,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
     <header className="hdr">
       <div className="wrap">
         <div className="hdr-in">
-          <a className="brand" href="#top">
+          <a className="brand" href={`${homePath}#top`}>
             <span className="d-only">{site("name")}</span>
             <span className="t-only">
               {header("prompt")}
@@ -168,7 +174,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
             {nav.map((item) => (
               <a
                 key={item.href}
-                href={item.href}
+                href={`${homePath}${item.href}`}
                 className={linkClass(item.href)}
                 aria-current={active === sectionIdFromHref(item.href) ? "location" : undefined}
               >
@@ -236,7 +242,7 @@ export function SiteHeader({ nav }: SiteHeaderProps) {
               {nav.map((item) => (
                 <a
                   key={item.href}
-                  href={item.href}
+                  href={`${homePath}${item.href}`}
                   className={linkClass(item.href)}
                   aria-current={active === sectionIdFromHref(item.href) ? "location" : undefined}
                   onClick={closeSheet}

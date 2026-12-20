@@ -89,5 +89,196 @@
     "title": "Page not found",
     "lead": "This page doesn’t exist. Head back to the home page.",
     "back": "Back to home"
+  },
+  "footer": {
+    "privacy": "No analytics and no tracking cookies. Connecting a wallet sets functional cookies that end when you close the browser. Claiming Proof of Visit records your address on-chain, where it is public. Messages from the contact form are used only to reply to you.",
+    "linksLabel": "Legal",
+    "privacyLink": "Privacy policy",
+    "legalLink": "Legal notice"
+  },
+  "documents": {
+    "back": "Back to the resume",
+    "updatedLabel": "Last updated",
+    "newTab": "(opens in a new tab)",
+    "businessIdLabel": "Business registration number (SIRET)",
+    "vatIdLabel": "VAT number"
+  },
+  "privacy": {
+    "metaTitle": "Privacy policy · François Grignon",
+    "metaDescription": "What this resume site does with your data: the contact form, wallet addresses, IP addresses, the bot check and hosting.",
+    "title": "Privacy policy",
+    "command": "cat ~/privacy.md",
+    "updated": "20 December 2026",
+    "lede": "The resume is readable without a wallet, an account or a cookie banner. This page says what the site does with data when you use its features.",
+    "sections": [
+      {
+        "id": "summary",
+        "title": "In short",
+        "items": [
+          "No analytics, no advertising and no tracking cookies.",
+          "Nothing is sold, and nothing is shared for marketing.",
+          "Once you connect a wallet, its address goes to the server with each request, in a cookie, to show the terminal view; the server does not store it. It is kept briefly and written on the blockchain only if you claim Proof of Visit, and then it is public.",
+          "Loading any page, with or without a wallet, contacts Reown, the provider of the wallet library, which then sees your IP address and browser details.",
+          "Messages from the contact form are sent by email and are not stored by the site."
+        ]
+      },
+      {
+        "id": "controller",
+        "title": "Who is responsible",
+        "paragraphs": [
+          "This site is published by François Grignon, an independent software engineer in France, who decides how the data described here is used. To ask a question or use a right listed below, write through the contact form on the home page."
+        ]
+      },
+      {
+        "id": "contact-form",
+        "title": "Contact form",
+        "paragraphs": [
+          "The form sends your name, email address, reason and message by email, through Resend, an email delivery service, to the publisher’s mailbox. The site does not store them in a database or keep a copy.",
+          "They are used only to reply to you, for as long as the conversation is useful. The basis is my legitimate interest in answering you and, when you ask for a service, the steps that come before a contract. Resend handles the message on my behalf and may keep delivery logs under its own policy."
+        ]
+      },
+      {
+        "id": "wallet",
+        "title": "Wallet and Proof of Visit",
+        "items": [
+          "Connecting a wallet reads its public address and its chain in your browser. Your wallet’s private keys never leave the wallet.",
+          "Connecting sets functional cookies. The main one, wagmi.store, holds the connection (wallet, address and chain), so a reload restores the terminal view. Your browser sends it with each request and the server reads it to render that view; the site does not store or log it. Disconnecting removes it, but two small cookies stay: the name of the wallet you used and a marker that you disconnected, so the next load does not reconnect on its own. All of them end when you close the browser.",
+          "A mobile or QR wallet connects through Reown (WalletConnect), which relays the encrypted session under its own privacy policy. The wallet library is loaded on every page, so Reown’s servers (api.web3modal.org) are contacted when a page loads, before you press Connect. Reown receives your IP address and browser details under its own policy. The site turns off Reown’s analytics, email and social login, and the Coinbase wallet code that would report usage to Coinbase on every page. The wallet window loads its wallet list from Reown’s servers, which can set cookies of their own on their own domain.",
+          "When you press Claim, the site asks for a single-use number, then sends your address, the chain and your signature to its server. The server keeps that address and chain in a short-lived store (Upstash Redis) for about an hour (a little longer if a stuck transaction has to be sent again), to stop duplicate claims, while a relayer sends the transaction and pays the gas.",
+          "Once minted, your address and the token are recorded on the public blockchain you chose. Anyone can read them and nobody, including me, can erase them. Do not claim if you do not want your address linked to this visit."
+        ]
+      },
+      {
+        "id": "ip",
+        "title": "IP address and rate limits",
+        "paragraphs": [
+          "To stop abuse, claim requests and contact-form messages are limited per IP address. Your IP address (for IPv6, its /64 network) is the key of a counter in Upstash Redis, and the counter expires with its one-hour window. It is not tied to your wallet address or to your message, not written to a log by the site and not used for anything else."
+        ]
+      },
+      {
+        "id": "turnstile",
+        "title": "Bot check",
+        "paragraphs": [
+          "Before you sign, a Cloudflare Turnstile check confirms you are not a bot. Its script loads only when you press Claim, never on the plain page. Cloudflare sees your IP address and browser signals, and the server sends it your check token and IP address to validate it. Cloudflare handles them under its own privacy policy."
+        ]
+      },
+      {
+        "id": "hosting",
+        "title": "Hosting",
+        "paragraphs": [
+          "The site is hosted by Vercel Inc. Like any host, Vercel processes your IP address, browser details and the addresses you request in its server logs, to deliver the site and keep it secure, under its own privacy notice and retention. The site uses no Vercel Analytics and no other analytics. Its fonts are served from the site itself."
+        ]
+      },
+      {
+        "id": "cookies",
+        "title": "Cookies and local storage",
+        "paragraphs": [
+          "The only cookies the site sets are the functional ones described under Wallet and Proof of Visit, and they exist only once you connect a wallet. No cookie measures, advertises or tracks you, so the site shows no consent banner. The wallet library’s provider, Reown, is contacted on every page and can set cookies of its own on its own domain, under its own policy; none was set in the site’s tests. Wallet libraries may also keep session data in your browser’s local storage; it stays on your device.",
+          "If analytics or tracking are ever added, this page changes first."
+        ]
+      },
+      {
+        "id": "links",
+        "title": "Other sites",
+        "paragraphs": [
+          "Links to LinkedIn, GitHub and block explorers lead to sites with their own privacy policies."
+        ]
+      },
+      {
+        "id": "rights",
+        "title": "Your rights",
+        "paragraphs": [
+          "Under the GDPR you can ask to access, correct or delete the data held about you, object to its use, and complain to the CNIL (cnil.fr), the French data protection authority. The site keeps very little, so most requests end with confirming that. Records on a public blockchain cannot be changed or deleted by anyone."
+        ]
+      }
+    ]
+  },
+  "legalNotice": {
+    "metaTitle": "Legal notice · François Grignon",
+    "metaDescription": "Legal notice of this resume site: who publishes it, how to reach the publisher and who hosts it.",
+    "title": "Legal notice",
+    "command": "cat ~/legal-notice.md",
+    "updated": "20 December 2026",
+    "lede": "Information about the publisher and the host of this site, under article 6 of the French law for confidence in the digital economy (LCEN).",
+    "sections": [
+      {
+        "id": "publisher",
+        "title": "Publisher",
+        "fields": [
+          {
+            "id": "name",
+            "label": "Name",
+            "value": "François Grignon"
+          },
+          {
+            "id": "status",
+            "label": "Status",
+            "value": "Independent software engineer (freelance), France"
+          },
+          {
+            "id": "director",
+            "label": "Publication director",
+            "value": "François Grignon"
+          },
+          {
+            "id": "contact",
+            "label": "Contact",
+            "value": "Through the contact form on the home page"
+          }
+        ]
+      },
+      {
+        "id": "host",
+        "title": "Host",
+        "fields": [
+          {
+            "id": "name",
+            "label": "Company",
+            "value": "Vercel Inc."
+          },
+          {
+            "id": "address",
+            "label": "Address",
+            "value": "440 N Barranca Ave #4133, Covina, CA 91723, United States"
+          },
+          {
+            "id": "site",
+            "label": "Website",
+            "value": "vercel.com"
+          }
+        ]
+      },
+      {
+        "id": "intellectual-property",
+        "title": "Intellectual property",
+        "paragraphs": [
+          "The texts and design of this site are the work of the publisher. The source code is published on GitHub under the terms stated in its repository. Third-party names and marks belong to their owners.",
+          "Wallet connection uses Reown AppKit. Portions © 2025 Reown, Inc. All Rights Reserved."
+        ]
+      },
+      {
+        "id": "liability",
+        "title": "Liability",
+        "paragraphs": [
+          "The publisher works to keep this site accurate and available but gives no guarantee, and is not liable for damage caused by its use or by a link to another site. Proof of Visit is a free, non-transferable token with no monetary value and no promise attached."
+        ]
+      },
+      {
+        "id": "personal-data",
+        "title": "Personal data",
+        "paragraphs": ["What the site does with personal data is described in the privacy policy."],
+        "link": {
+          "label": "Read the privacy policy",
+          "target": "privacy"
+        }
+      },
+      {
+        "id": "law",
+        "title": "Applicable law",
+        "paragraphs": [
+          "This site and this notice are governed by French law. Any dispute falls under the French courts, except where a mandatory rule says otherwise."
+        ]
+      }
+    ]
   }
 }

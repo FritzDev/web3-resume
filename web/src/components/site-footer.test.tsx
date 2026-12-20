@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LINKEDIN_URL } from "@/lib/links";
 import { type FooterCopy, SiteFooter } from "./site-footer";
@@ -15,6 +15,9 @@ const copy: FooterCopy = {
   newTab: "Sentinel new tab",
   privacyHeading: "Sentinel privacy heading",
   privacy: "Sentinel privacy note",
+  linksLabel: "Sentinel links label",
+  privacyLink: { label: "Sentinel privacy link", href: "/en/privacy" },
+  legalLink: { label: "Sentinel legal link", href: "/en/legal" },
   copyright: "Sentinel copyright",
   legal: "Portions © 2025 Reown, Inc. All Rights Reserved",
 };
@@ -41,6 +44,18 @@ describe("SiteFooter", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(link.querySelector(".sr-only")?.textContent).toBe(` ${copy.newTab}`);
+  });
+
+  it("links to the privacy policy and the legal notice in a labelled navigation", () => {
+    render(<SiteFooter copy={copy} />);
+    const nav = screen.getByRole("navigation", { name: copy.linksLabel });
+
+    expect(
+      within(nav).getByRole("link", { name: copy.privacyLink.label }).getAttribute("href"),
+    ).toBe(copy.privacyLink.href);
+    expect(within(nav).getByRole("link", { name: copy.legalLink.label }).getAttribute("href")).toBe(
+      copy.legalLink.href,
+    );
   });
 
   it("renders no email address or phone number", () => {

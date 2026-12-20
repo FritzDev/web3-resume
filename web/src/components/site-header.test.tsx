@@ -80,6 +80,26 @@ afterEach(() => {
 });
 
 describe("SiteHeader", () => {
+  it("points every anchor back at the home page when it sits on another page", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={{ site: siteEn, ui: en.ui }}>
+        <SiteHeader nav={NAV} homePath="/en" />
+      </NextIntlClientProvider>,
+    );
+    const links = Array.from(container.querySelectorAll<HTMLAnchorElement>(".nav a"));
+
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      NAV.map((item) => `/en${item.href}`),
+    );
+    expect(container.querySelector(".brand")?.getAttribute("href")).toBe("/en#top");
+
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const sheetLinks = Array.from(sheet().querySelectorAll<HTMLAnchorElement>(".sheet-nav a"));
+    expect(sheetLinks.map((link) => link.getAttribute("href"))).toEqual(
+      NAV.map((item) => `/en${item.href}`),
+    );
+  });
+
   it("renders the six stable section anchors in the kit's order", () => {
     const { container } = renderHeader();
     const links = Array.from(container.querySelectorAll<HTMLAnchorElement>(".nav a"));
