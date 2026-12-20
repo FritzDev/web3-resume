@@ -152,7 +152,7 @@
         "id": "ip",
         "title": "IP address and rate limits",
         "paragraphs": [
-          "To stop abuse, claim requests are limited per IP address. Your IP address (for IPv6, its /64 network) is the key of a counter in Upstash Redis, and the counter expires with its one-hour window. It is not tied to your wallet address, not written to a log by the site and not used for anything else."
+          "To stop abuse, claim requests and contact-form messages are limited per IP address. Your IP address (for IPv6, its /64 network) is the key of a counter in Upstash Redis, and the counter expires with its one-hour window. It is not tied to your wallet address or to your message, not written to a log by the site and not used for anything else."
         ]
       },
       {

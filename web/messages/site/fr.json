@@ -152,7 +152,7 @@
         "id": "ip",
         "title": "Adresse IP et limites de débit",
         "paragraphs": [
-          "Pour limiter les abus, les demandes de réclamation sont limitées par adresse IP. Votre adresse IP (pour l’IPv6, son réseau /64) sert de clé à un compteur dans Upstash Redis, et le compteur expire avec sa fenêtre d’une heure. Elle n’est pas liée à votre adresse de wallet, n’est pas écrite dans un journal par le site et ne sert à rien d’autre."
+          "Pour limiter les abus, les demandes de réclamation et les messages du formulaire de contact sont limités par adresse IP. Votre adresse IP (pour l’IPv6, son réseau /64) sert de clé à un compteur dans Upstash Redis, et le compteur expire avec sa fenêtre d’une heure. Elle n’est pas liée à votre adresse de wallet ni à votre message, n’est pas écrite dans un journal par le site et ne sert à rien d’autre."
         ]
       },
       {
