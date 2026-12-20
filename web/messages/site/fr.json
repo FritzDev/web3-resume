@@ -118,7 +118,7 @@
           "Aucun outil d’analyse, aucune publicité et aucun cookie de suivi.",
           "Rien n’est vendu, et rien n’est partagé à des fins commerciales.",
           "Dès que vous connectez un wallet, son adresse part vers le serveur à chaque requête, dans un cookie, pour afficher la vue terminal ; le serveur ne l’enregistre pas. Elle n’est gardée que brièvement et n’est inscrite sur la blockchain que si vous réclamez Proof of Visit : elle y est alors publique.",
-          "Le chargement de n’importe quelle page, avec ou sans wallet, contacte Reown et Coinbase, les fournisseurs de la bibliothèque de wallet, qui voient alors votre adresse IP et des informations sur votre navigateur.",
+          "Le chargement de n’importe quelle page, avec ou sans wallet, contacte Reown, le fournisseur de la bibliothèque de wallet, qui voit alors votre adresse IP et des informations sur votre navigateur.",
           "Les messages du formulaire de contact sont envoyés par email et ne sont pas conservés par le site."
         ]
       },
@@ -143,7 +143,7 @@
         "items": [
           "Connecter un wallet lit son adresse publique et sa chaîne dans votre navigateur. Les clés privées de votre wallet ne le quittent jamais.",
           "La connexion crée des cookies fonctionnels. Le principal, wagmi.store, contient la connexion (wallet, adresse et chaîne) : un rechargement restaure ainsi la vue terminal. Votre navigateur l’envoie à chaque requête et le serveur le lit pour produire cette vue ; le site ne l’enregistre pas et ne le journalise pas. La déconnexion le supprime, mais deux petits cookies restent : le nom du wallet utilisé et un marqueur indiquant que vous vous êtes déconnecté, pour que le prochain chargement ne se reconnecte pas tout seul. Tous prennent fin à la fermeture du navigateur.",
-          "Un wallet mobile ou par QR code se connecte via Reown (WalletConnect), qui relaie la session chiffrée selon sa propre politique de confidentialité. La bibliothèque de wallet est chargée sur chaque page : les serveurs de Reown (api.web3modal.org) et ceux de Coinbase (cca-lite.coinbase.com, via le code du wallet Coinbase que la bibliothèque embarque) sont donc contactés au chargement d’une page, avant que vous appuyiez sur Connecter. Ils reçoivent votre adresse IP et des informations sur votre navigateur, et peuvent déposer leurs propres cookies sur leurs propres domaines, selon leurs propres politiques. Le site désactive l’analyse, l’email et la connexion sociale de Reown.",
+          "Un wallet mobile ou par QR code se connecte via Reown (WalletConnect), qui relaie la session chiffrée selon sa propre politique de confidentialité. La bibliothèque de wallet est chargée sur chaque page : les serveurs de Reown (api.web3modal.org) sont donc contactés au chargement d’une page, avant que vous appuyiez sur Connecter. Reown reçoit votre adresse IP et des informations sur votre navigateur, selon sa propre politique. Le site désactive l’analyse, l’email et la connexion sociale de Reown, ainsi que le code du wallet Coinbase qui signalerait l’usage à Coinbase sur chaque page. La fenêtre du wallet charge sa liste de wallets depuis les serveurs de Reown, qui peuvent déposer leurs propres cookies sur leur propre domaine.",
           "Quand vous appuyez sur Réclamer, le site demande un numéro à usage unique, puis envoie votre adresse, la chaîne et votre signature à son serveur. Le serveur garde cette adresse et cette chaîne dans un stockage temporaire (Upstash Redis) pendant environ une heure (un peu plus si une transaction bloquée doit être renvoyée), pour éviter les doubles réclamations, tandis qu’un relayeur envoie la transaction et paie le gaz.",
           "Une fois émis, votre adresse et le jeton sont inscrits sur la blockchain publique choisie. Tout le monde peut les lire et personne, moi compris, ne peut les effacer. Ne réclamez pas si vous ne voulez pas que votre adresse soit liée à cette visite."
         ]
@@ -173,7 +173,7 @@
         "id": "cookies",
         "title": "Cookies et stockage local",
         "paragraphs": [
-          "Les seuls cookies sont les cookies fonctionnels décrits dans Wallet et Proof of Visit, et ils n’existent qu’une fois un wallet connecté. Aucun cookie ne mesure, ne cible ou ne suit votre activité : le site n’affiche donc pas de bandeau de consentement. Les bibliothèques de wallet peuvent aussi garder des données de session dans le stockage local de votre navigateur ; elles restent sur votre appareil.",
+          "Les seuls cookies déposés par le site sont les cookies fonctionnels décrits dans Wallet et Proof of Visit, et ils n’existent qu’une fois un wallet connecté. Aucun cookie ne mesure, ne cible ou ne suit votre activité : le site n’affiche donc pas de bandeau de consentement. Le fournisseur de la bibliothèque de wallet, Reown, est contacté sur chaque page et peut déposer ses propres cookies sur son propre domaine, selon sa propre politique ; aucun n’a été déposé lors des tests du site. Les bibliothèques de wallet peuvent aussi garder des données de session dans le stockage local de votre navigateur ; elles restent sur votre appareil.",
           "Si des outils d’analyse ou de suivi sont un jour ajoutés, cette page changera d’abord."
         ]
       },

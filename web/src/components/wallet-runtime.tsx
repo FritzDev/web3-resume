@@ -2,6 +2,7 @@
 
 import { type AppKitOptions, createAppKit, useAppKitTheme } from "@reown/appkit/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { baseAccount } from "@wagmi/connectors/baseAccount";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Chain } from "viem";
 import {
@@ -169,7 +170,11 @@ function WalletRuntimeInstance({
     const adapter = createWalletAdapter({
       chains,
       projectId,
-      connectors: e2eWallet === null ? [] : [e2eWallet.e2eMockConnector()],
+      connectors: [
+        // AppKit adds its own `baseAccount` connector, with telemetry on, unless one exists.
+        baseAccount({ preference: { telemetry: false } }),
+        ...(e2eWallet === null ? [] : [e2eWallet.e2eMockConnector()]),
+      ],
     });
     const [firstChain, ...otherChains] = chains;
     const networks: [Chain, ...Chain[]] = [
@@ -191,6 +196,10 @@ function WalletRuntimeInstance({
       themeVariables: readThemeVariables(),
       // No tracking, email or social login: this site reads an address and nothing else.
       features: { analytics: false, email: false, socials: false },
+      // The Coinbase Wallet SDK sends usage telemetry to Coinbase on every page load, before
+      // any wallet action. It stays off; Coinbase Wallet remains reachable through WalletConnect.
+      // Base Account is added below with telemetry off (AppKit 2.0.0 has no option to drop it).
+      enableCoinbase: false,
     });
     runtime.current = { adapter, modal };
   }

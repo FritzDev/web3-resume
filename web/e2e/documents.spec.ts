@@ -389,16 +389,19 @@ test("the privacy summary names the cookie that carries the address", async ({ p
   const en = (await page.locator("#doc-summary ~ ul").first().textContent()) ?? "";
   expect(en).not.toMatch(/leaves your browser for the server only if/i);
   expect(en).toContain("goes to the server with each request");
-  expect(en).toContain("Reown and Coinbase");
+  expect(en).toContain("contacts Reown, the provider");
 
   await page.goto("/fr/privacy");
   const fr = (await page.locator("#doc-summary ~ ul").first().textContent()) ?? "";
   expect(fr).not.toMatch(/que si vous réclamez Proof of Visit, et elle/i);
   expect(fr).toContain("part vers le serveur à chaque requête");
-  expect(fr).toContain("Reown et Coinbase");
+  expect(fr).toContain("contacte Reown, le fournisseur");
 });
 
-test("a plain visit contacts only the third parties the privacy policy names", async ({ page }) => {
+test("a plain visit contacts only the third parties the privacy policy names", async ({
+  page,
+  context,
+}) => {
   // The wallet library starts on every page, so its providers see every visitor.
   // The policy names them; a new third party on a plain visit must be named there first.
   const hosts = new Set<string>();
@@ -415,13 +418,14 @@ test("a plain visit contacts only the third parties the privacy policy names", a
   await page.waitForTimeout(3000);
 
   const unnamed = [...hosts].filter(
-    (host) =>
-      !/(^|\.)(web3modal\.org|walletconnect\.(org|com)|reown\.com|coinbase\.com)$/.test(host),
+    (host) => !/(^|\.)(web3modal\.org|walletconnect\.(org|com)|reown\.com)$/.test(host),
   );
   expect(unnamed, "a host the policy does not name").toEqual([]);
+  // The policy says no cookie, the site's or a provider's, exists before a wallet is connected.
+  expect(await context.cookies(), "a cookie on a plain visit").toEqual([]);
 
   await page.goto("/en/privacy");
   const text = (await page.locator(".doc").textContent()) ?? "";
   expect(text).toContain("api.web3modal.org");
-  expect(text).toContain("cca-lite.coinbase.com");
+  expect(text).not.toContain("cca-lite.coinbase.com");
 });
