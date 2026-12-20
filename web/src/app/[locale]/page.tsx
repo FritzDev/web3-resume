@@ -10,12 +10,12 @@ import { ProofOfVisitSection } from "@/components/proof-of-visit-section";
 import { type FooterCopy, SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { getResumeContent } from "@/content";
-import { buildSampleGitHubSummary } from "@/content/github-sample";
 import type { ResumeContent } from "@/content/schema";
 import { isLocale } from "@/i18n/locale-url";
 import { routing } from "@/i18n/routing";
 import { getPovChainSetup } from "@/lib/chains/registry";
 import { getSiteUrl } from "@/lib/env";
+import { getGitHubSummary } from "@/lib/github-live";
 import { buildHomeMetadata } from "@/lib/seo";
 
 /**
@@ -66,6 +66,7 @@ export default async function HomePage() {
   ]);
   const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
   const { chains, defaultChainId } = getPovChainSetup();
+  const githubSummary = await getGitHubSummary(content.github.username);
 
   const copy: HeroCopy = {
     name: site("name"),
@@ -112,16 +113,14 @@ export default async function HomePage() {
     number: githubNav.number,
     title: githubSection("title"),
     command: githubNav.command,
-    sampleData: ui("sampleData"),
     viewProfile: ui("viewProfile"),
     newTab: ui("newTab"),
     mainLanguages: ui("mainLangs"),
     contributions: ui("contrib"),
-    calendarAlt: ui("calAlt"),
+    calendarAlt: githubSection("calendarAlt"),
     less: ui("less"),
     more: ui("more"),
     repositories: ui("repos"),
-    placeholderName: ui("phRepo"),
     open: ui("open"),
   };
 
@@ -215,7 +214,7 @@ export default async function HomePage() {
           command={experienceNav.command}
         />
         <Expertise {...expertise} />
-        <GitHubSection summary={buildSampleGitHubSummary(content.github)} {...githubCopy} />
+        <GitHubSection summary={githubSummary} {...githubCopy} />
         <Education {...education} />
         <ProofOfVisitSection
           facts={content.proofOfVisitFacts}

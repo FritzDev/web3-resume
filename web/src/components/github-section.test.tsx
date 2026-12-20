@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { GitHubCalendarLevel, GitHubRepository, GitHubSummary } from "@/lib/github";
+import type {
+  GitHubCalendarLevel,
+  GitHubData,
+  GitHubRepository,
+  GitHubSummary,
+} from "@/lib/github";
 import { type GitHubCopy, GitHubSection, repositoryColumns } from "./github-section";
 
 const copy: GitHubCopy = {
   number: "07",
   title: "Code host",
   command: "cd ~/code",
-  sampleData: "SAMPLE LABEL",
   viewProfile: "OPEN PROFILE",
   newTab: "(opens elsewhere)",
   mainLanguages: "LANGUAGE MIX",
@@ -17,7 +21,6 @@ const copy: GitHubCopy = {
   less: "FEWER",
   more: "MORE",
   repositories: "PROJECT CARDS",
-  placeholderName: "NOT CREATED YET",
   open: "VISIT REPOSITORY",
 };
 
@@ -30,25 +33,31 @@ function repository(index: number, overrides: Partial<GitHubRepository> = {}): G
     language: index % 2 === 0 ? "Solidity" : "Go",
     stars: index,
     url: `https://github.com/FritzDev/repo-${index}`,
-    placeholderName: false,
     ...overrides,
   };
 }
 
-function summary(repositories: GitHubRepository[], overrides: Partial<GitHubSummary> = {}) {
+function summary(repositories: GitHubRepository[], data: Partial<GitHubData> = {}): GitHubSummary {
   return {
     username: "FritzDev",
     profileUrl: "https://github.com/FritzDev",
-    calendar,
-    languages: [
-      { name: "Solidity", share: 60 },
-      { name: "Go", share: 40 },
-    ],
-    repositories,
-    isSample: true,
-    ...overrides,
-  } satisfies GitHubSummary;
+    data: {
+      calendar,
+      languages: [
+        { name: "Solidity", share: 60 },
+        { name: "Go", share: 40 },
+      ],
+      repositories,
+      ...data,
+    },
+  };
 }
+
+const unavailable: GitHubSummary = {
+  username: "FritzDev",
+  profileUrl: "https://github.com/FritzDev",
+  data: null,
+};
 
 afterEach(cleanup);
 
@@ -78,22 +87,42 @@ describe("GitHubSection", () => {
     expect(text).not.toContain("cd ~/github");
   });
 
-  it("renders the profile link and marks the sample data", () => {
+  it("renders the profile link and no sample label", () => {
     const { container } = render(<GitHubSection summary={summary([repository(1)])} {...copy} />);
     const profile = screen.getByRole("link", { name: new RegExp(copy.viewProfile) });
 
     expect(profile.getAttribute("href")).toBe("https://github.com/FritzDev");
     expect(profile.getAttribute("target")).toBe("_blank");
     expect(profile.getAttribute("rel")).toContain("noopener");
-    expect(container.querySelector(".sample")?.textContent).toBe(copy.sampleData);
+    expect(container.querySelector(".sample")).toBeNull();
   });
 
-  it("hides the sample label when the summary is live data", () => {
+  it("keeps only the profile link when GitHub could not be read", () => {
+    const { container } = render(<GitHubSection summary={unavailable} {...copy} />);
+    const profile = screen.getByRole("link", { name: new RegExp(copy.viewProfile) });
+
+    expect(profile.getAttribute("href")).toBe("https://github.com/FritzDev");
+    expect(container.querySelector(".gh-prof b")?.textContent).toBe("FritzDev");
+    // No number, calendar, card or sample label stands in for the missing data.
+    expect(container.querySelector(".gh-row")).toBeNull();
+    expect(container.querySelector(".lang-bar")).toBeNull();
+    expect(container.querySelector(".cal")).toBeNull();
+    expect(container.querySelector(".repos")).toBeNull();
+    expect(container.querySelector(".sample")).toBeNull();
+    expect(container.textContent).not.toContain(copy.mainLanguages);
+    expect(container.textContent).not.toContain(copy.contributions);
+    expect(container.textContent).not.toContain(copy.repositories);
+  });
+
+  it("leaves out the language panel and the cards when there are none", () => {
     const { container } = render(
-      <GitHubSection summary={summary([repository(1)], { isSample: false })} {...copy} />,
+      <GitHubSection summary={summary([], { languages: [] })} {...copy} />,
     );
 
-    expect(container.querySelector(".sample")).toBeNull();
+    expect(container.querySelector(".lang-bar")).toBeNull();
+    expect(container.querySelector(".cal")).not.toBeNull();
+    expect(container.querySelector(".repos")).toBeNull();
+    expect(container.textContent).not.toContain(copy.repositories);
   });
 
   it("renders the language bar and list with their shares", () => {
@@ -161,7 +190,6 @@ describe("GitHubSection", () => {
         language: "TypeScript",
         stars: 1,
         description: "A real GitHub description.",
-        placeholderName: true,
       }),
     ];
     const { container } = render(<GitHubSection summary={summary(repositories)} {...copy} />);
@@ -174,12 +202,19 @@ describe("GitHubSection", () => {
 
     expect(cards[0]?.querySelector(".repo-desc")).toBeNull();
     expect(cards[1]?.querySelector(".repo-desc")?.textContent).toBe("A real GitHub description.");
-    expect(cards[1]?.querySelector(".repo-ph")?.textContent).toBe(copy.placeholderName);
 
     expect(cards[0]?.textContent).toContain("Solidity");
     expect(cards[0]?.textContent).toContain("3");
     expect(cards[0]?.textContent).toContain(copy.open);
     expect(cards[0]?.textContent).toContain(copy.newTab);
+  });
+
+  it("shows no language mark for a repository GitHub detects none for", () => {
+    const repositories = [repository(1, { language: null })];
+    const { container } = render(<GitHubSection summary={summary(repositories)} {...copy} />);
+
+    expect(container.querySelector(".repo")).not.toBeNull();
+    expect(container.querySelector(".repo-f .lg")).toBeNull();
   });
 
   it("renders no email address or phone number", () => {

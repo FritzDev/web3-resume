@@ -6,6 +6,7 @@ import {
   EnvValidationError,
   envSchema,
   getContactConfig,
+  getGitHubConfig,
   getRelayerConfig,
   getReownProjectId,
   getSiteUrl,
@@ -536,5 +537,46 @@ describe("getContactConfig", () => {
 
   it("is not stopped by a malformed unrelated variable", () => {
     expect(getContactConfig({ ...complete, SITE_URL: "zzz" })).toBeDefined();
+  });
+});
+
+describe("getGitHubConfig", () => {
+  it("is empty when nothing is set: the section then shows the profile link only", () => {
+    expect(getGitHubConfig({})).toEqual({ token: undefined, fixtureFile: undefined });
+    expect(getGitHubConfig({ GITHUB_TOKEN: "  ", GITHUB_FIXTURE_FILE: "" })).toEqual({
+      token: undefined,
+      fixtureFile: undefined,
+    });
+  });
+
+  it("reads the token and the Playwright fixture file", () => {
+    expect(
+      getGitHubConfig({ GITHUB_TOKEN: " fixture-credential ", GITHUB_FIXTURE_FILE: "/tmp/a.json" }),
+    ).toEqual({ token: "fixture-credential", fixtureFile: "/tmp/a.json" });
+  });
+
+  it("refuses the fixture file on a Vercel production deployment, naming no value", () => {
+    try {
+      getGitHubConfig({
+        GITHUB_TOKEN: "fixture-credential",
+        GITHUB_FIXTURE_FILE: "/tmp/a.json",
+        VERCEL_ENV: "production",
+      });
+      throw new Error("expected the fixture file to be refused");
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      const rejection = error as EnvValidationError;
+      expect(rejection.issues.map((issue) => issue.variable)).toEqual(["GITHUB_FIXTURE_FILE"]);
+      expect(JSON.stringify(rejection.issues)).not.toContain("fixture-credential");
+      expect(JSON.stringify(rejection.issues)).not.toContain("/tmp/a.json");
+    }
+  });
+
+  it("allows the fixture file on a preview deployment and in development", () => {
+    for (const VERCEL_ENV of ["preview", "development", undefined]) {
+      expect(getGitHubConfig({ GITHUB_FIXTURE_FILE: "/tmp/a.json", VERCEL_ENV }).fixtureFile).toBe(
+        "/tmp/a.json",
+      );
+    }
   });
 });

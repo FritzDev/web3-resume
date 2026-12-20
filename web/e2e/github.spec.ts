@@ -19,7 +19,7 @@ async function expectedColumns(page: Page): Promise<number> {
   return width <= 760 ? 1 : 2;
 }
 
-test("renders the GitHub section from the sample summary", async ({ page }) => {
+test("renders the GitHub section from the recorded GitHub response", async ({ page }) => {
   const response = await page.goto("/en");
 
   expect(response?.status()).toBe(200);
@@ -30,7 +30,8 @@ test("renders the GitHub section from the sample summary", async ({ page }) => {
 
   await expect(section.locator(".gh-prof b")).toHaveText("FritzDev");
   await expect(section.locator(".gh-prof > div > span")).toHaveText("github.com/FritzDev");
-  await expect(section.locator(".sample")).toHaveText("Sample data · replaced by live GitHub data");
+  // Live data carries no "sample data" label, and its calendar caption says so too.
+  await expect(section.locator(".sample")).toHaveCount(0);
 
   const profile = section.getByRole("link", { name: "View profile" });
   await expect(profile).toHaveAttribute("href", "https://github.com/FritzDev");
@@ -52,19 +53,20 @@ test("renders the GitHub section from the sample summary", async ({ page }) => {
   }
   await expect(section.locator(".cal-scroll")).toHaveAttribute(
     "aria-label",
-    "Contribution calendar for the last 12 months (sample data)",
+    "Contribution calendar for the last 12 months",
   );
 
   await expect(section.locator(".repo")).toHaveCount(4);
+  // Pinned repositories first, then by stars.
   await expect(section.locator(".repo .nm")).toHaveText([
     "PepperFighter",
     "etoile-gym",
     "resume-website",
     "proof-of-visit-contract",
   ]);
-  await expect(section.locator(".repo-ph")).toHaveCount(2);
-  // The sample content has no GitHub descriptions, so the cards must show none.
-  await expect(section.locator(".repo-desc")).toHaveCount(0);
+  await expect(section.locator(".repo-ph")).toHaveCount(0);
+  // Only the repository with a GitHub description shows one; the others show none.
+  await expect(section.locator(".repo-desc")).toHaveText(["Fixture description of a repository."]);
 
   expect(await columnCount(page)).toBe(await expectedColumns(page));
 });
@@ -73,13 +75,14 @@ test("uses the French copy from the message files", async ({ page }) => {
   await page.goto("/fr");
 
   const section = page.locator("section#github");
-  await expect(section.locator(".sample")).toHaveText(
-    "Données d’exemple · remplacées par les données GitHub",
+  await expect(section.locator(".sample")).toHaveCount(0);
+  await expect(section.locator(".cal-scroll")).toHaveAttribute(
+    "aria-label",
+    "Calendrier des contributions sur 12 mois",
   );
   await expect(section.locator(".panel h3").first()).toHaveText("Langages principaux");
   await expect(section.getByRole("link", { name: "Voir le profil" })).toBeVisible();
   await expect(section.locator(".gh-repos-h")).toHaveText("Dépôts");
-  await expect(section.locator(".repo-ph").first()).toHaveText("NOM PROVISOIRE");
 });
 
 test("terminal mode replaces the title with the typed command", async ({ page }) => {
@@ -120,9 +123,8 @@ test("gives the repository grid three tracks when it asks for three columns", as
   const repos = page.locator("#github .repos");
   await expect(repos).toBeVisible();
 
-  // The sample's 4 repositories render in two columns; the count-to-columns mapping is
-  // unit-tested. The page only ever renders that sample, so this checks the browser's
-  // half of the contract: the CSS turns `--repo-cols: 3` into three real tracks, which
+  // The recorded response's 4 repositories render in two columns; the count-to-columns
+  // mapping is unit-tested. This checks the browser's half of the contract: the CSS turns `--repo-cols: 3` into three real tracks, which
   // jsdom cannot compute.
   expect(await columnCount(page)).toBe(2);
 
@@ -236,8 +238,6 @@ test("keeps 4.5:1 text contrast in the GitHub panels in both personalities", asy
         [".repo-f", ".repo"],
         [".repo .nm", ".repo"],
         [".repo-f .src", ".repo"],
-        [".repo-ph", ".repo"],
-        [".sample", "body"],
       ] as const;
 
       return pairs.map(([textSelector, backgroundSelector]) => {

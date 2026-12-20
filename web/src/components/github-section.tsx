@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { CalendarScroller } from "@/components/calendar-scroller";
 import type {
   GitHubCalendarLevel,
+  GitHubData,
   GitHubLanguage,
   GitHubRepository,
   GitHubSummary,
@@ -15,7 +16,6 @@ export type GitHubCopy = {
   title: string;
   /** Command typed in the heading in the terminal personality, e.g. `cd ~/github`. */
   command: string;
-  sampleData: string;
   viewProfile: string;
   newTab: string;
   mainLanguages: string;
@@ -24,7 +24,6 @@ export type GitHubCopy = {
   less: string;
   more: string;
   repositories: string;
-  placeholderName: string;
   open: string;
 };
 
@@ -105,18 +104,131 @@ function ExternalArrow() {
   );
 }
 
+function GitHubDetails({ data, copy }: { data: GitHubData; copy: GitHubCopy }) {
+  const columns = repositoryColumns(data.repositories.length);
+  const cells = calendarCells(data.calendar);
+
+  return (
+    <>
+      <div className="gh-row">
+        {data.languages.length === 0 ? null : (
+          <div className="panel">
+            <h3>{copy.mainLanguages}</h3>
+            <div className="lang-bar" aria-hidden="true">
+              {data.languages.map((language, index) => (
+                <i
+                  key={language.name}
+                  style={{
+                    width: `${language.share}%`,
+                    background: languageColour(index),
+                  }}
+                />
+              ))}
+            </div>
+            <ul className="lang-list">
+              {data.languages.map((language, index) => (
+                <li key={language.name}>
+                  <span
+                    className="sw"
+                    aria-hidden="true"
+                    style={{ background: languageColour(index) }}
+                  />
+                  {language.name}
+                  <span className="pct">{language.share}%</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="panel">
+          <h3>{copy.contributions}</h3>
+          <CalendarScroller label={copy.calendarAlt}>
+            <div className="cal" aria-hidden="true">
+              {cells.map((cell) => (
+                <span
+                  key={`${cell.week}-${cell.day}`}
+                  className={`l${cell.level}`}
+                  style={{ "--w": cell.week } as CSSProperties}
+                />
+              ))}
+            </div>
+          </CalendarScroller>
+          <div className="cal-legend" aria-hidden="true">
+            <em>{copy.less}</em>
+            {CALENDAR_LEGEND.map((level) => (
+              <span key={level} style={{ background: `var(--cal-${level})` }} />
+            ))}
+            <em>{copy.more}</em>
+          </div>
+        </div>
+      </div>
+
+      {data.repositories.length === 0 ? null : (
+        <>
+          <h3 className="gh-repos-h">{copy.repositories}</h3>
+          <div
+            className="repos"
+            data-columns={columns}
+            style={{ "--repo-cols": columns } as CSSProperties}
+          >
+            {data.repositories.map((repository: GitHubRepository) => (
+              <a
+                className="repo"
+                key={repository.url}
+                href={repository.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="repo-h">
+                  <RepositoryMark />
+                  <span className="nm">{repository.name}</span>
+                </span>
+                {repository.description ? (
+                  <p className="repo-desc">{repository.description}</p>
+                ) : null}
+                <span className="repo-f">
+                  {repository.language === null ? null : (
+                    <span className="lg">
+                      <span
+                        className="sw"
+                        aria-hidden="true"
+                        style={{
+                          background: repositoryColour(data.languages, repository.language),
+                        }}
+                      />
+                      {repository.language}
+                    </span>
+                  )}
+                  <span>
+                    <span aria-hidden="true">★ </span>
+                    {repository.stars}
+                  </span>
+                  <span className="src">
+                    {copy.open}
+                    <ExternalArrow />
+                  </span>
+                </span>
+                <span className="sr-only"> {copy.newTab}</span>
+              </a>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 /**
  * GitHub in both personalities: the profile link, the language mix, a
  * contribution calendar and the repository cards. It renders the summary it is
- * given; fetching real data belongs to the GitHub API issue. A sample summary
- * keeps the "Sample data" label visible, and a repository without a description
- * shows none rather than invented copy.
+ * given. When GitHub could not be read (`summary.data` is null) only the profile
+ * and its link remain: no number, no calendar and no placeholder stands in for
+ * them. A repository without a description shows none rather than invented copy.
  */
 export function GitHubSection({ summary, ...copy }: GitHubSectionProps) {
   const commandStyle = { "--n": copy.command.length } as CSSProperties;
-  const columns = repositoryColumns(summary.repositories.length);
   const profileLabel = summary.profileUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
-  const cells = calendarCells(summary.calendar);
 
   return (
     <section id="github" className="sec" aria-labelledby="h-gh">
@@ -150,7 +262,6 @@ export function GitHubSection({ summary, ...copy }: GitHubSectionProps) {
             </div>
           </div>
           <div className="gh-actions">
-            {summary.isSample ? <span className="sample">{copy.sampleData}</span> : null}
             <a
               className="btn btn-ghost btn-sm"
               href={summary.profileUrl}
@@ -164,104 +275,7 @@ export function GitHubSection({ summary, ...copy }: GitHubSectionProps) {
           </div>
         </div>
 
-        <div className="gh-row">
-          <div className="panel">
-            <h3>{copy.mainLanguages}</h3>
-            <div className="lang-bar" aria-hidden="true">
-              {summary.languages.map((language, index) => (
-                <i
-                  key={language.name}
-                  style={{
-                    width: `${language.share}%`,
-                    background: languageColour(index),
-                  }}
-                />
-              ))}
-            </div>
-            <ul className="lang-list">
-              {summary.languages.map((language, index) => (
-                <li key={language.name}>
-                  <span
-                    className="sw"
-                    aria-hidden="true"
-                    style={{ background: languageColour(index) }}
-                  />
-                  {language.name}
-                  <span className="pct">{language.share}%</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="panel">
-            <h3>{copy.contributions}</h3>
-            <CalendarScroller label={copy.calendarAlt}>
-              <div className="cal" aria-hidden="true">
-                {cells.map((cell) => (
-                  <span
-                    key={`${cell.week}-${cell.day}`}
-                    className={`l${cell.level}`}
-                    style={{ "--w": cell.week } as CSSProperties}
-                  />
-                ))}
-              </div>
-            </CalendarScroller>
-            <div className="cal-legend" aria-hidden="true">
-              <em>{copy.less}</em>
-              {CALENDAR_LEGEND.map((level) => (
-                <span key={level} style={{ background: `var(--cal-${level})` }} />
-              ))}
-              <em>{copy.more}</em>
-            </div>
-          </div>
-        </div>
-
-        <h3 className="gh-repos-h">{copy.repositories}</h3>
-        <div
-          className="repos"
-          data-columns={columns}
-          style={{ "--repo-cols": columns } as CSSProperties}
-        >
-          {summary.repositories.map((repository: GitHubRepository) => (
-            <a
-              className="repo"
-              key={repository.url}
-              href={repository.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span className="repo-h">
-                <RepositoryMark />
-                <span className="nm">{repository.name}</span>
-              </span>
-              {repository.placeholderName ? (
-                <span className="repo-ph">{copy.placeholderName}</span>
-              ) : null}
-              {repository.description ? (
-                <p className="repo-desc">{repository.description}</p>
-              ) : null}
-              <span className="repo-f">
-                <span className="lg">
-                  <span
-                    className="sw"
-                    aria-hidden="true"
-                    style={{ background: repositoryColour(summary.languages, repository.language) }}
-                  />
-                  {repository.language}
-                </span>
-                <span>
-                  <span aria-hidden="true">★ </span>
-                  {repository.stars}
-                </span>
-                <span className="src">
-                  {copy.open}
-                  <ExternalArrow />
-                </span>
-              </span>
-              <span className="sr-only"> {copy.newTab}</span>
-            </a>
-          ))}
-        </div>
+        {summary.data === null ? null : <GitHubDetails data={summary.data} copy={copy} />}
       </div>
     </section>
   );
