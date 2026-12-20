@@ -231,17 +231,21 @@ export function selectRepositories(
 
 /**
  * Validates a GraphQL response and turns it into what the section renders.
- * Anything unexpected throws: partial or malformed data is never shown.
+ * Anything unexpected throws: a malformed or incomplete `data.user` is never
+ * shown, though GraphQL `errors` beside a complete one are tolerated.
  */
 export function normalizeGitHubResponse(
   payload: unknown,
   config: GitHubRepositoryConfig = githubRepositoryConfig,
 ): GitHubData {
-  if (typeof payload === "object" && payload !== null && "errors" in payload) {
-    throw new GitHubDataError("GitHub answered with GraphQL errors");
-  }
   const parsed = responseSchema.safeParse(payload);
   if (!parsed.success) {
+    // GitHub sends partial errors next to complete data (a pinned repository
+    // behind SAML enforcement, say), which is accepted when `data.user` passes
+    // the strict schema; errors without a usable user are named as such.
+    if (typeof payload === "object" && payload !== null && "errors" in payload) {
+      throw new GitHubDataError("GitHub answered with GraphQL errors");
+    }
     throw new GitHubDataError("GitHub's response did not have the expected shape");
   }
 

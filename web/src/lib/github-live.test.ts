@@ -1,7 +1,15 @@
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EnvValidationError } from "@/lib/env";
 import { GitHubDataError } from "@/lib/github-data";
-import { buildGitHubSummary, loadGitHubData } from "@/lib/github-live";
+import {
+  buildGitHubSummary,
+  GITHUB_FAILURE_RETRY_MS,
+  getGitHubSummary,
+  githubCacheKey,
+  loadGitHubData,
+  loadWithFailureMemory,
+} from "@/lib/github-live";
 import normal from "./github-fixtures/normal.json";
 
 const CREDENTIAL = "fixture-credential";
@@ -117,5 +125,87 @@ describe("buildGitHubSummary", () => {
 
     expect(summary.data).toBeNull();
     expect(JSON.stringify(warn.mock.calls)).not.toContain(CREDENTIAL);
+  });
+});
+
+describe("githubCacheKey", () => {
+  const live = { token: CREDENTIAL, fixtureFile: undefined };
+
+  it("changes with the source of the data", () => {
+    const fixture = { token: undefined, fixtureFile: FIXTURE };
+
+    expect(githubCacheKey("FritzDev", live)).not.toEqual(githubCacheKey("FritzDev", fixture));
+    expect(githubCacheKey("FritzDev", fixture)).not.toEqual(
+      githubCacheKey("FritzDev", { token: undefined, fixtureFile: MISSING }),
+    );
+  });
+
+  it("changes with the repository configuration and the username", () => {
+    const base = { hide: [], order: [], max: 4 };
+
+    expect(githubCacheKey("FritzDev", live, base)).not.toEqual(
+      githubCacheKey("FritzDev", live, { ...base, max: 3 }),
+    );
+    expect(githubCacheKey("FritzDev", live, base)).not.toEqual(
+      githubCacheKey("FritzDev", live, { ...base, hide: ["old"] }),
+    );
+    expect(githubCacheKey("FritzDev", live, base)).not.toEqual(githubCacheKey("Other", live, base));
+  });
+
+  it("does not contain the token", () => {
+    expect(JSON.stringify(githubCacheKey("FritzDev", live))).not.toContain(CREDENTIAL);
+  });
+});
+
+describe("loadWithFailureMemory", () => {
+  it("asks once per window after a failure, then again", async () => {
+    const store = new Map<string, number>();
+    let clock = 1_000;
+    const load = vi.fn(async () => {
+      throw new GitHubDataError("GitHub answered with status 502");
+    });
+
+    await expect(loadWithFailureMemory("k", load, () => clock, store)).rejects.toThrow(/502/);
+    clock += GITHUB_FAILURE_RETRY_MS - 1;
+    await expect(loadWithFailureMemory("k", load, () => clock, store)).rejects.toThrow(
+      /not asking again/,
+    );
+    expect(load).toHaveBeenCalledOnce();
+
+    clock += 1;
+    await expect(loadWithFailureMemory("k", load, () => clock, store)).rejects.toThrow(/502/);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("forgets the failure once GitHub answers", async () => {
+    const store = new Map<string, number>([["k", 0]]);
+
+    await expect(
+      loadWithFailureMemory(
+        "k",
+        async () => "ok",
+        () => 10,
+        store,
+      ),
+    ).resolves.toBe("ok");
+    expect(store.has("k")).toBe(false);
+  });
+});
+
+describe("getGitHubSummary", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("fails loudly, naming the variable, when a fixture file is set on Vercel production", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("GITHUB_FIXTURE_FILE", FIXTURE);
+
+    const rejection = await getGitHubSummary("FritzDev").catch((error: unknown) => error);
+
+    expect(rejection).toBeInstanceOf(EnvValidationError);
+    expect((rejection as EnvValidationError).issues.map((issue) => issue.variable)).toEqual([
+      "GITHUB_FIXTURE_FILE",
+    ]);
   });
 });

@@ -56,17 +56,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HomePage() {
   const locale = await getLocale();
-  const [site, hero, ui, githubSection, proof, contactT] = await Promise.all([
+  const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
+  const [site, hero, ui, githubSection, proof, contactT, githubSummary] = await Promise.all([
     getTranslations("site"),
     getTranslations("site.hero"),
     getTranslations("ui"),
     getTranslations("site.github"),
     getTranslations("site.proofOfVisit"),
     getTranslations("site.contact"),
+    getGitHubSummary(content.github.username),
   ]);
-  const content = getResumeContent(isLocale(locale) ? locale : routing.defaultLocale);
   const { chains, defaultChainId } = getPovChainSetup();
-  const githubSummary = await getGitHubSummary(content.github.username);
 
   const copy: HeroCopy = {
     name: site("name"),

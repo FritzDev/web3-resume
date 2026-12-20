@@ -130,8 +130,17 @@ describe("normalizeGitHubResponse: seven or more repositories", () => {
 });
 
 describe("normalizeGitHubResponse: rejections", () => {
-  it("rejects a response carrying GraphQL errors, even next to data", () => {
-    const payload = { ...clone(normal), errors: [{ message: "Something broke" }] };
+  it("accepts GraphQL errors next to a complete user", () => {
+    const payload = {
+      ...clone(normal),
+      errors: [{ message: "SAML enforcement on one repository" }],
+    };
+
+    expect(normalizeGitHubResponse(payload)).toEqual(normalizeGitHubResponse(clone(normal)));
+  });
+
+  it("rejects GraphQL errors without a user", () => {
+    const payload = { data: { user: null }, errors: [{ message: "Could not resolve to a User" }] };
 
     expect(() => normalizeGitHubResponse(payload)).toThrow(GitHubDataError);
     expect(() => normalizeGitHubResponse(payload)).toThrow(/GraphQL errors/);
